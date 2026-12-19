@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Accueil</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e1116;--ink:#f2f4f7;--mute:#9aa3b2;--acc:#4f8cff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 15% -10%,#1d2a45 0%,transparent 60%),var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding:clamp(18px,3.5vw,44px) clamp(16px,4vw,56px) 10px}
+#clock{font:700 clamp(56px,10vw,120px)/1 "Inter Tight",system-ui,sans-serif;letter-spacing:-.02em}
+#date{color:var(--mute);font-size:clamp(16px,1.8vw,22px);margin-top:6px;text-transform:capitalize}
+#hello{font:500 clamp(20px,2.4vw,30px)/1.2 "Inter Tight",system-ui,sans-serif;text-align:right}
+#hello small{display:block;color:var(--mute);font:400 15px Inter,system-ui,sans-serif;margin-top:4px}
+main{flex:1;padding:10px clamp(16px,4vw,56px) clamp(16px,3vw,32px);display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:minmax(100px,1fr);gap:clamp(10px,1.6vw,18px)}
+.t{position:relative;border-radius:22px;padding:20px 22px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;transition:transform .12s,opacity .2s;color:#fff}
+.t:active{transform:scale(.97)}
+.t b{font:700 clamp(22px,2.6vw,34px)/1.05 "Inter Tight",system-ui,sans-serif}
+.t span{color:rgba(255,255,255,.8);font-size:15px;margin-top:4px}
+.t svg{position:absolute;top:20px;left:22px;width:clamp(40px,4.5vw,60px);height:auto}
+.big{grid-column:span 6;grid-row:span 2}
+.sm{grid-column:span 3;padding:14px 16px}
+.sm b{font-size:clamp(17px,1.7vw,22px)}
+.sm span{font-size:13px;margin-top:2px}
+.sm svg{top:14px;left:16px;width:28px}
+.t.missing{opacity:.4}
+@media(orientation:portrait){main{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(110px,1fr)}.big{grid-column:span 2;grid-row:span 1}.sm{grid-column:span 1}}
+#toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#1b2029;padding:12px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <div id="clockbox"><div id="clock">--:--</div><div id="date"></div></div>
+  <div id="hello">Salut Albert<small>Qu'est-ce qu'on regarde ?</small></div>
+</header>
+<main id="tiles"></main>
+<div id="toast"></div>
+<script>
+{
+// Fonctions Android (remplacées par des faux quand la page est ouverte dans un navigateur)
+const A = window.Android || {launch:()=>false,installed:()=>'[]',openIptv(){},openPanel(){},androidMode(){},toast(m){alert(m)}};
+
+const ico={
+ play:'<svg viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>',
+ chat:'<svg viewBox="0 0 24 24" fill="#fff"><path d="M4 3h16v11l-5 5h-4l-3 3v-3H4z"/><rect x="10" y="7" width="2" height="5" fill="#9146ff"/><rect x="15" y="7" width="2" height="5" fill="#9146ff"/></svg>',
+ tv:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 2l4 4 4-4"/></svg>',
+ note:'<svg viewBox="0 0 24 24" fill="#fff"><path d="M9 18a3 3 0 1 1-2-2.8V5l12-2v11a3 3 0 1 1-2-2.8V6.3L9 7.6z"/></svg>',
+ live:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5" fill="#fff"/></svg>',
+ ball:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 4.5h-5L8 10z"/></svg>',
+ chart:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+ spark:'<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2 7 7 3-7 3-2 7-2-7-7-3 7-3z"/></svg>',
+ gear:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>'
+};
+// Tuiles : modifier cette liste pour changer l'ordre, les couleurs ou la taille (big / sm)
+const tiles=[
+ {id:'iptv',n:'Mon IPTV',s:'Matchs, chaînes, films & séries',c:'linear-gradient(135deg,#0fa37f,#065a46)',i:'tv',k:'big'},
+ {id:'youtube',n:'YouTube',s:'Vidéos & abonnements',c:'linear-gradient(135deg,#e62117,#8f0d07)',i:'play',k:'big'},
+ {id:'twitch',n:'Twitch',s:'Streams en direct',c:'linear-gradient(135deg,#9146ff,#4b1fa8)',i:'chat',k:'sm'},
+ {id:'freetv',n:'Free TV',s:'Chaînes TV',c:'linear-gradient(135deg,#c8102e,#6e0a1a)',i:'live',k:'sm'},
+ {id:'flash',n:'Flash Résultats',s:'Scores en direct',c:'linear-gradient(135deg,#ff5a1f,#a3300a)',i:'ball',k:'sm'},
+ {id:'winamax',n:'Winamax',s:'Paris sportifs',c:'linear-gradient(135deg,#2b2f38,#121418)',i:'chart',k:'sm'},
+ {id:'deezer',n:'Deezer',s:'Musique',c:'linear-gradient(135deg,#a238ff,#5a1a9e)',i:'note',k:'sm'},
+ {id:'applemusic',n:'Apple Music',s:'Musique',c:'linear-gradient(135deg,#fa2d48,#9e1028)',i:'note',k:'sm'},
+ {id:'claude',n:'Claude',s:'Assistant IA',c:'linear-gradient(135deg,#d97757,#8a3f25)',i:'spark',k:'sm'},
+ {id:'reglages',n:'Réglages',s:'Wi-Fi, son, luminosité',c:'linear-gradient(135deg,#3a404c,#1c2027)',i:'gear',k:'sm'}
+];
+const box=document.getElementById('tiles');
+box.innerHTML=tiles.map((t,x)=>`<div class="t ${t.k}" data-x="${x}" style="background:${t.c}">${ico[t.i]}<b>${t.n}</b><span>${t.s}</span></div>`).join('');
+
+function markInstalled(){
+ let ok=[];try{ok=JSON.parse(A.installed())}catch(e){}
+ box.querySelectorAll('.t').forEach(el=>{const id=tiles[el.dataset.x].id;el.classList.toggle('missing',!['iptv','reglages'].includes(id)&&!ok.includes(id))});
+}
+markInstalled();
+window.onAppResume=markInstalled;
+
+const toast=document.getElementById('toast');let tm;
+function say(m){toast.textContent=m;toast.classList.add('on');clearTimeout(tm);tm=setTimeout(()=>toast.classList.remove('on'),2500)}
+
+box.addEventListener('click',e=>{
+ const el=e.target.closest('.t');if(!el)return;const t=tiles[el.dataset.x];
+ if(t.id==='iptv')A.openIptv();
+ else if(t.id==='reglages')A.openPanel();
+ else if(!A.launch(t.id))say(t.n+" n'est pas installée");
+});
+
+// Accès caché à Android : appui long (2 s) sur l'heure
+let lp;const cb=document.getElementById('clockbox');
+cb.addEventListener('pointerdown',()=>{lp=setTimeout(()=>A.androidMode(),2000)});
+['pointerup','pointerleave','pointercancel'].forEach(t=>cb.addEventListener(t,()=>clearTimeout(lp)));
+
+const ck=document.getElementById('clock'),dt=document.getElementById('date');
+function tick(){const d=new Date();ck.textContent=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});dt.textContent=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}
+tick();setInterval(tick,5000);
+}
+</script>
+</body>
+</html>

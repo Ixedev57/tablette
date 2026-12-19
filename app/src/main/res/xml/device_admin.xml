@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<device-admin>
+    <!-- Seul droit demandé : mettre l'écran en veille à la fin du minuteur -->
+    <uses-policies>
+        <force-lock />
+    </uses-policies>
+</device-admin>
