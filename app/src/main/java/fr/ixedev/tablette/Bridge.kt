@@ -29,6 +29,29 @@ class Bridge(private val act: Activity, private val web: WebView) {
         else askOverlay()
     }
 
+    /** Vérifie s'il existe une nouvelle version, puis appelle `callback(json)`. */
+    @JavascriptInterface fun checkUpdate(callback: String) {
+        thread {
+            val r = Updater.check(act)
+            act.runOnUiThread { web.evaluateJavascript("$callback(${JSONObject.quote(r)})", null) }
+        }
+    }
+
+    @JavascriptInterface fun installUpdate(url: String) {
+        act.runOnUiThread { Updater.install(act, url) }
+    }
+
+    /** Page « Infos de l'appli » (menu ⋮ → Autoriser les paramètres restreints). */
+    @JavascriptInterface fun appInfo() {
+        act.runOnUiThread {
+            try {
+                act.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + act.packageName)))
+            } catch (_: Exception) { }
+        }
+    }
+
+    @JavascriptInterface fun version(): Int = Updater.currentVersion(act)
+
     @JavascriptInterface fun hasOverlay(): Boolean = OverlayService.isOn()
 
     @JavascriptInterface fun askOverlay() {

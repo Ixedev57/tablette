@@ -50,4 +50,6 @@ android {
 dependencies {
     // Moteur de VLC : décodage vidéo logiciel, fonctionne sur le HP là où le lecteur d'Android échoue
     implementation("org.videolan.android:libvlc-all:3.6.0")
+    // Partage du fichier de mise à jour avec l'installateur d'Android
+    implementation("androidx.core:core:1.12.0")
 }

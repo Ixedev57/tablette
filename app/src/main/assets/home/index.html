@@ -31,7 +31,11 @@ main{flex:1;padding:10px clamp(16px,4vw,56px) clamp(16px,3vw,32px);display:grid;
 #clockbox{touch-action:none;-webkit-touch-callout:none}
 #perm{display:none;align-items:center;gap:14px;margin:0 clamp(16px,4vw,56px);padding:12px 16px;border-radius:14px;background:#3a2a10;color:#ffd79a;font-size:15px}
 #perm.on{display:flex}
-#perm button{margin-left:auto;min-height:44px;padding:0 18px;border:0;border-radius:12px;background:#ffb020;color:#1a1200;font:600 15px Inter,system-ui,sans-serif;flex:none}
+#perm span{flex:1}
+#perm button{min-height:44px;padding:0 18px;border:0;border-radius:12px;background:#ffb020;color:#1a1200;font:600 15px Inter,system-ui,sans-serif;flex:none}
+#upd{display:none;margin-top:8px;min-height:40px;padding:0 16px;border:0;border-radius:20px;background:#4f8cff;color:#fff;font:600 14px Inter,system-ui,sans-serif}
+#upd.on{display:inline-block}
+#ver{display:block;color:#5c6575;font:400 12px Inter,system-ui,sans-serif;margin-top:4px}
 #toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#1b2029;padding:12px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 </style>
@@ -39,15 +43,15 @@ main{flex:1;padding:10px clamp(16px,4vw,56px) clamp(16px,3vw,32px);display:grid;
 <body>
 <header>
   <div id="clockbox"><div id="clock">--:--</div><div id="date"></div></div>
-  <div id="hello">Salut Albert<small>Qu'est-ce qu'on regarde ?</small></div>
+  <div id="hello">Salut Albert<small>Qu'est-ce qu'on regarde ?</small><button id="upd"></button><span id="ver"></span></div>
 </header>
-<div id="perm">Pour le bouton rond et les réglages rapides : Accessibilité → Tablette → activer. Si c'est grisé : Paramètres → Applis → Tablette → ⋮ → « Autoriser les paramètres restreints ».<button id="bperm">Ouvrir</button></div>
+<div id="perm"><span><b>Bouton rond désactivé.</b> 1. « Accessibilité » → Tablette → essaie de l'activer (un message « paramètre restreint » peut s'afficher). 2. Si c'est bloqué : « Infos appli » → ⋮ en haut à droite → Autoriser les paramètres restreints, puis refais l'étape 1.</span><button id="bperm">Accessibilité</button><button id="binfo">Infos appli</button></div>
 <main id="tiles"></main>
 <div id="toast"></div>
 <script>
 {
 // Fonctions Android (remplacées par des faux quand la page est ouverte dans un navigateur)
-const A = window.Android || {launch:()=>false,installed:()=>'[]',openIptv(){},openTwitch(){},openPanel(){},androidMode(){},hasOverlay:()=>true,askOverlay(){},toast(m){alert(m)}};
+const A = window.Android || {checkUpdate(){},installUpdate(){},version:()=>0,launch:()=>false,installed:()=>'[]',openIptv(){},openTwitch(){},openPanel(){},androidMode(){},hasOverlay:()=>true,askOverlay(){},toast(m){alert(m)}};
 
 const ico={
  play:'<svg viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>',
@@ -82,8 +86,16 @@ function markInstalled(){
 }
 function checkPerm(){document.getElementById('perm').classList.toggle('on',!A.hasOverlay())}
 document.getElementById('bperm').addEventListener('click',()=>A.askOverlay());
-markInstalled();checkPerm();
-window.onAppResume=()=>{markInstalled();checkPerm()};
+document.getElementById('binfo').addEventListener('click',()=>A.appInfo&&A.appInfo());
+// Mise à jour depuis GitHub : vérifiée au démarrage puis toutes les 10 minutes au retour sur l'accueil
+let updUrl='',lastCheck=0;
+const upd=document.getElementById('upd');
+document.getElementById('ver').textContent='Version '+A.version();
+window.__upd=t=>{try{const j=JSON.parse(t);if(j.latest>j.current&&j.url){updUrl=j.url;upd.textContent='Version '+j.latest+' disponible : mettre à jour';upd.classList.add('on')}else upd.classList.remove('on')}catch(e){}};
+function checkUpd(){if(Date.now()-lastCheck<600000)return;lastCheck=Date.now();A.checkUpdate('__upd')}
+upd.addEventListener('click',()=>{if(updUrl)A.installUpdate(updUrl)});
+markInstalled();checkPerm();checkUpd();
+window.onAppResume=()=>{markInstalled();checkPerm();checkUpd()};
 
 const toast=document.getElementById('toast');let tm;
 function say(m){toast.textContent=m;toast.classList.add('on');clearTimeout(tm);tm=setTimeout(()=>toast.classList.remove('on'),2500)}
