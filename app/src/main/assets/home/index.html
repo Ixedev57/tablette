@@ -51,7 +51,7 @@ main{flex:1;padding:10px clamp(16px,4vw,56px) 52px;display:grid;grid-template-co
 <script>
 {
 // Fonctions Android (remplacées par des faux quand la page est ouverte dans un navigateur)
-const A = window.Android || {checkUpdate(){},installUpdate(){},version:()=>0,launch:()=>false,installed:()=>'[]',openIptv(){},openTwitch(){},openPanel(){},androidMode(){},hasOverlay:()=>true,askOverlay(){},toast(m){alert(m)}};
+const A = window.Android || {consumeForceCheck:()=>false,checkUpdate(){},installUpdate(){},version:()=>0,launch:()=>false,installed:()=>'[]',openIptv(){},openTwitch(){},openPanel(){},androidMode(){},hasOverlay:()=>true,askOverlay(){},toast(m){alert(m)}};
 
 const ico={
  play:'<svg viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>',
@@ -91,11 +91,16 @@ document.getElementById('binfo').addEventListener('click',()=>A.appInfo&&A.appIn
 let updUrl='',lastCheck=0;
 const upd=document.getElementById('upd');
 document.getElementById('ver').textContent='Version '+A.version();
-window.__upd=t=>{try{const j=JSON.parse(t);if(j.latest>j.current&&j.url){updUrl=j.url;upd.textContent='Version '+j.latest+' disponible : mettre à jour';upd.classList.add('on')}else upd.classList.remove('on')}catch(e){}};
-function checkUpd(){if(Date.now()-lastCheck<600000)return;lastCheck=Date.now();A.checkUpdate('__upd')}
+let manual=false;
+window.__upd=t=>{try{const j=JSON.parse(t);
+ if(j.latest>j.current&&j.url){updUrl=j.url;upd.textContent='Version '+j.latest+' disponible : mettre à jour';upd.classList.add('on');if(manual)say('Version '+j.latest+' disponible')}
+ else{upd.classList.remove('on');if(manual)say(j.latest?'Tu as déjà la dernière version ('+j.current+')':'Vérification impossible (connexion ?)')}
+}catch(e){}manual=false};
+function checkUpd(force){if(!force&&Date.now()-lastCheck<600000)return;lastCheck=Date.now();if(force){manual=true;say('Recherche de mises à jour…')}A.checkUpdate('__upd')}
+document.getElementById('ver').addEventListener('click',()=>checkUpd(true));
 upd.addEventListener('click',()=>{if(updUrl)A.installUpdate(updUrl)});
 markInstalled();checkPerm();checkUpd();
-window.onAppResume=()=>{markInstalled();checkPerm();checkUpd()};
+window.onAppResume=()=>{markInstalled();checkPerm();checkUpd(A.consumeForceCheck&&A.consumeForceCheck())};
 
 const toast=document.getElementById('toast');let tm;
 function say(m){toast.textContent=m;toast.classList.add('on');clearTimeout(tm);tm=setTimeout(()=>toast.classList.remove('on'),2500)}

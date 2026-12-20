@@ -50,6 +50,13 @@ class Bridge(private val act: Activity, private val web: WebView) {
         }
     }
 
+    /** Vrai une seule fois après « Mises à jour » dans le panneau. */
+    @JavascriptInterface fun consumeForceCheck(): Boolean {
+        val v = prefs.getBoolean("forceCheck", false)
+        if (v) prefs.edit().putBoolean("forceCheck", false).apply()
+        return v
+    }
+
     @JavascriptInterface fun version(): Int = Updater.currentVersion(act)
 
     @JavascriptInterface fun hasOverlay(): Boolean = OverlayService.isOn()

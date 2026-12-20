@@ -476,6 +476,13 @@ class OverlayService : AccessibilityService() {
             prefs.edit().putBoolean("lockTop2", on).apply(); refreshBubble()
         }.let { }
 
+        /** Retour à l'accueil et recherche immédiate d'une mise à jour. */
+        @JavascriptInterface fun checkUpdates() = handler.post {
+            prefs.edit().putBoolean("forceCheck", true).apply()
+            closePanel()
+            Apps.goHome(this@OverlayService)
+        }.let { }
+
         /** Ferme les applis en arrière-plan (libère la mémoire). Renvoie le nombre d'applis fermées. */
         @JavascriptInterface fun killBackground(): Int {
             val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
