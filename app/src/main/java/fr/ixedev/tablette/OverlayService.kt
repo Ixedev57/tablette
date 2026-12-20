@@ -79,15 +79,24 @@ class OverlayService : Service() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         audio = getSystemService(AUDIO_SERVICE) as AudioManager
-        startInForeground()
-        addFilter()
-        addBubble()
+        try {
+            startInForeground()
+            addFilter()
+            addBubble()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Bouton rond : erreur " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Android exige startForeground() après chaque startForegroundService()
-        startInForeground()
-        if (intent?.action == ACTION_TOGGLE_PANEL) togglePanel()
+        try {
+            startInForeground()
+            if (bubble == null) addBubble()
+            if (intent?.action == ACTION_TOGGLE_PANEL) togglePanel()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Réglages rapides : erreur " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
+        }
         return START_STICKY
     }
 
@@ -348,8 +357,32 @@ class OverlayService : Service() {
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, (v.coerceIn(0, 100) * max + 50) / 100, 0)
         }.let { }
 
+        /** Tourne l'écran d'un quart de tour à chaque appui (0 → 90 → 180 → 270°). */
+        @JavascriptInterface fun rotate() = handler.post {
+            if (!Settings.System.canWrite(this@OverlayService)) {
+                closePanel()
+                Toast.makeText(this@OverlayService, "Autorise « Tablette » à modifier les paramètres système", Toast.LENGTH_LONG).show()
+                startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return@post
+            }
+            val cur = try { Settings.System.getInt(contentResolver, Settings.System.USER_ROTATION) } catch (_: Exception) { 0 }
+            Settings.System.putInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0)
+            Settings.System.putInt(contentResolver, Settings.System.USER_ROTATION, (cur + 1) % 4)
+        }.let { }
+
         /** Minuteur en minutes ; 0 = annuler. */
         @JavascriptInterface fun timer(minutes: Double) = handler.post { setTimer(minutes) }.let { }
+    }
+
+    /** Après une rotation, le bouton rond reste dans l'écran. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val b = bubble ?: return
+        val lp = bubbleLp ?: return
+        val m = resources.displayMetrics
+        lp.x = min(max(0, lp.x), m.widthPixels - dp(44))
+        lp.y = min(max(0, lp.y), m.heightPixels - dp(44))
+        try { wm.updateViewLayout(b, lp) } catch (_: Exception) { }
     }
 
     override fun onDestroy() {

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Twitch</title>
+<style>
+:root{--bg:#0e0c13;--card:#1b1724;--line:#2a2436;--ink:#f2f0f7;--mute:#9a92ad;--acc:#9146ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+button,input,select{font:inherit;color:inherit}
+#app{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr)}
+#top{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ib{width:44px;height:44px;border-radius:50%;border:0;background:#241f30;display:flex;align-items:center;justify-content:center;flex:none}
+.ib svg{width:22px;height:22px}
+#tabs{display:flex;gap:6px}
+#tabs button{height:44px;padding:0 18px;border-radius:22px;border:0;background:transparent;color:var(--mute);font-weight:600}
+#tabs button.on{background:var(--acc);color:#fff}
+#add{display:flex;gap:6px;flex:1;min-width:220px}
+#add input{flex:1;height:44px;border-radius:22px;border:1px solid var(--line);background:#14111b;padding:0 16px;font-size:16px}
+#add input:focus{outline:2px solid var(--acc);border-color:transparent}
+#add button{height:44px;padding:0 18px;border-radius:22px;border:0;background:var(--acc);color:#fff;font-weight:600;flex:none}
+#qual{height:44px;border-radius:22px;border:1px solid var(--line);background:#14111b;padding:0 12px;font-size:15px}
+#list{overflow:auto;padding:16px 16px 40px}
+#status{color:var(--mute);padding:30px 4px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.card{background:var(--card);border-radius:14px;overflow:hidden;position:relative}
+.card:active{outline:2px solid var(--acc)}
+.pic{aspect-ratio:16/9;background:#14111b center/cover no-repeat;position:relative;display:flex;align-items:center;justify-content:center;color:#4a4060}
+.live{position:absolute;top:8px;left:8px;background:#e91916;color:#fff;font-size:12px;font-weight:700;padding:2px 6px;border-radius:4px}
+.viewers{position:absolute;bottom:8px;left:8px;background:rgba(0,0,0,.7);font-size:12px;padding:2px 6px;border-radius:4px}
+.meta{display:flex;gap:10px;padding:10px 12px;align-items:flex-start}
+.meta img{width:36px;height:36px;border-radius:50%;flex:none;background:#14111b}
+.meta b{display:block;font-size:15px}
+.meta small{display:block;color:var(--mute);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta .ttl{color:#d6d0e2;font-size:13px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.off{opacity:.45}
+.del{position:absolute;top:6px;right:6px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:18px}
+#toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#241f30;padding:12px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <button class="ib" id="bhome" aria-label="Accueil"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg></button>
+    <div id="tabs"><button data-t="favs">Mes chaînes</button><button data-t="top">Populaires FR</button></div>
+    <form id="add"><input id="name" placeholder="Ajouter une chaîne (ex. zerator)" autocapitalize="off" autocomplete="off"><button type="submit">Ajouter</button></form>
+    <select id="qual" aria-label="Qualité">
+      <option value="480">480p</option><option value="720">720p</option><option value="1080">1080p</option>
+    </select>
+  </div>
+  <section id="list"><div id="status">Chargement…</div></section>
+</div>
+<div id="toast"></div>
+<script>
+{
+const A = window.Android || {get:k=>localStorage.getItem(k)||'',set:(k,v)=>localStorage.setItem(k,v),httpGet(u,cb){fetch(u).then(r=>r.text()).then(t=>window[cb](t)).catch(e=>window[cb]('ERR:'+e.message))},httpPost(u,b,h,cb){fetch(u,{method:'POST',body:b,headers:JSON.parse(h)}).then(r=>r.text()).then(t=>window[cb](t)).catch(e=>window[cb]('ERR:'+e.message))},play(u,t){alert('Lecture : '+t)},close(){}};
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=$('toast');let tm;function say(m){toast.textContent=m;toast.classList.add('on');clearTimeout(tm);tm=setTimeout(()=>toast.classList.remove('on'),3000)}
+
+// ----- Requêtes (faites par Android) -----
+const CID='kimne78kx3ncx6brgo4mv6wki5h1ko';
+let cbN=0;
+function call(fn,args){return new Promise((ok,ko)=>{const n='__tw'+(++cbN);window[n]=t=>{delete window[n];t.startsWith('ERR:')?ko(new Error(t.slice(4))):ok(t)};fn(...args,n)})}
+const httpGet=u=>call((a,n)=>A.httpGet(a,n),[u]);
+async function gql(query,variables={}){
+ const t=await call((u,b,h,n)=>A.httpPost(u,b,h,n),['https://gql.twitch.tv/gql',JSON.stringify({query,variables}),JSON.stringify({'Client-ID':CID,'Content-Type':'text/plain;charset=UTF-8'})]);
+ const j=JSON.parse(t);if(j.errors&&!j.data)throw new Error(j.errors[0].message);return j;
+}
+const clean=s=>String(s||'').toLowerCase().replace(/^.*twitch\.tv\//,'').replace(/[^a-z0-9_]/g,'');
+
+// ----- Réglages -----
+let favs=[];try{favs=JSON.parse(A.get('twFavs')||'[]')}catch(e){}
+const saveFavs=()=>A.set('twFavs',JSON.stringify(favs));
+$('qual').value=A.get('twQual')||'720';
+$('qual').addEventListener('change',()=>A.set('twQual',$('qual').value));
+
+// ----- Affichage -----
+let tab=A.get('twTab')||'favs',cards=[];
+function status(m){$('list').innerHTML=`<div id="status">${esc(m)}</div>`}
+function card(c,i,canDel){
+ const s=c.stream;const img=s?String(s.previewImageURL||'').replace('{width}','440').replace('{height}','248'):'';
+ return `<div class="card ${s?'':'off'}" data-i="${i}">
+  <div class="pic" ${img?`style="background-image:url('${esc(img)}?t=${Date.now()}')"`:''}>${s?'<span class="live">EN DIRECT</span>':'Hors ligne'}${s?`<span class="viewers">${(s.viewersCount||0).toLocaleString('fr-FR')} spectateurs</span>`:''}</div>
+  <div class="meta">${c.profileImageURL?`<img src="${esc(c.profileImageURL)}">`:'<img>'}<div style="min-width:0"><b>${esc(c.displayName||c.login)}</b>${s?`<div class="ttl">${esc(s.title)}</div><small>${esc(s.game&&s.game.displayName||'')}</small>`:'<small>Hors ligne</small>'}</div></div>
+  ${canDel?`<button class="del" data-del="${esc(c.login)}" aria-label="Retirer">×</button>`:''}
+ </div>`;
+}
+async function loadFavs(){
+ if(!favs.length){status('Ajoute tes chaînes préférées avec le champ en haut (le nom qui apparaît dans twitch.tv/…).');return}
+ status('Chargement…');
+ const q='query{'+favs.map((l,i)=>`c${i}:user(login:"${l}"){login displayName profileImageURL(width:70) stream{title viewersCount previewImageURL game{displayName}}}`).join(' ')+'}';
+ try{
+  const j=await gql(q);
+  cards=favs.map((l,i)=>j.data['c'+i]||{login:l,displayName:l,stream:null});
+  cards.sort((a,b)=>(b.stream?1:0)-(a.stream?1:0));
+  if(tab==='favs')$('list').innerHTML='<div class="grid">'+cards.map((c,i)=>card(c,i,true)).join('')+'</div>';
+ }catch(e){status('Erreur Twitch : '+e.message)}
+}
+async function loadTop(){
+ status('Chargement…');
+ const sel='edges{node{title viewersCount previewImageURL game{displayName} broadcaster{login displayName profileImageURL(width:70)}}}';
+ let j;
+ try{j=await gql(`query{streams(first:40,options:{broadcasterLanguages:[FR]}){${sel}}}`)}catch(e){j=null}
+ try{if(!j||!j.data||!j.data.streams)j=await gql(`query{streams(first:40){${sel}}}`)}catch(e){status('Erreur Twitch : '+e.message);return}
+ cards=(j.data.streams.edges||[]).map(e=>{const n=e.node,b=n.broadcaster||{};return{login:b.login,displayName:b.displayName,profileImageURL:b.profileImageURL,stream:n}});
+ if(tab==='top')$('list').innerHTML=cards.length?'<div class="grid">'+cards.map((c,i)=>card(c,i,false)).join('')+'</div>':'<div id="status">Aucun stream.</div>';
+}
+function openTab(t){tab=t;A.set('twTab',t);document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));t==='favs'?loadFavs():loadTop()}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)openTab(b.dataset.t)});
+$('add').addEventListener('submit',e=>{e.preventDefault();const l=clean($('name').value);if(!l)return;if(!favs.includes(l)){favs.push(l);saveFavs()}$('name').value='';say(l+' ajoutée');openTab('favs')});
+$('bhome').addEventListener('click',()=>A.close());
+
+// ----- Lecture : on choisit une qualité légère pour le processeur du PC -----
+async function play(c){
+ if(!c.stream){say((c.displayName||c.login)+' est hors ligne');return}
+ say('Connexion au stream…');
+ try{
+  const q='query PlaybackAccessToken_Template($login: String!, $isLive: Boolean!, $vodID: ID!, $isVod: Boolean!, $playerType: String!) {  streamPlaybackAccessToken(channelName: $login, params: {platform: "web", playerBackend: "mediaplayer", playerType: $playerType}) @include(if: $isLive) {    value    signature    __typename  }  videoPlaybackAccessToken(id: $vodID, params: {platform: "web", playerBackend: "mediaplayer", playerType: $playerType}) @include(if: $isVod) {    value    signature    __typename  }}';
+  const j=await gql(q,{login:c.login,isLive:true,vodID:'',isVod:false,playerType:'site'});
+  const tok=j.data&&j.data.streamPlaybackAccessToken;if(!tok)throw new Error('pas de jeton de lecture');
+  const master=`https://usher.ttvnw.net/api/channel/hls/${c.login}.m3u8?client_id=${CID}&token=${encodeURIComponent(tok.value)}&sig=${tok.signature}&allow_source=true&allow_audio_only=true&fast_bread=true&player_backend=mediaplayer&playlist_include_framerate=true&reassignments_supported=true&supported_codecs=avc1&p=${Math.floor(Math.random()*1e7)}`;
+  const m3u=await httpGet(master);
+  const url=pickVariant(m3u,+$('qual').value)||master;
+  A.play(url,(c.displayName||c.login)+' · '+(c.stream.title||''));
+ }catch(e){say('Impossible de lancer : '+e.message)}
+}
+// Garde la meilleure qualité ≤ celle choisie, en préférant 30 i/s (moins lourd que 60)
+function pickVariant(text,maxH){
+ const lines=text.split(/\r?\n/),v=[];
+ for(let i=0;i<lines.length;i++){
+  if(!lines[i].startsWith('#EXT-X-STREAM-INF'))continue;
+  const res=/RESOLUTION=(\d+)x(\d+)/.exec(lines[i]),fr=/FRAME-RATE=([\d.]+)/.exec(lines[i]);
+  const url=lines[i+1];if(!url||url.startsWith('#'))continue;
+  v.push({h:res?+res[2]:0,fps:fr?+fr[1]:30,url});
+ }
+ const vids=v.filter(x=>x.h>0);if(!vids.length)return null;
+ const ok=vids.filter(x=>x.h<=maxH);const pool=ok.length?ok:[vids.sort((a,b)=>a.h-b.h)[0]];
+ pool.sort((a,b)=>(b.h-a.h)||((a.fps>31)-(b.fps>31)));
+ return pool[0].url;
+}
+$('list').addEventListener('click',e=>{
+ const d=e.target.closest('[data-del]');
+ if(d){favs=favs.filter(x=>x!==d.dataset.del);saveFavs();loadFavs();return}
+ const el=e.target.closest('[data-i]');if(el)play(cards[+el.dataset.i]);
+});
+
+window.goBack=()=>false;
+window.onAppResume=()=>{if(tab==='favs'&&cards.length)loadFavs()};
+openTab(tab);
+}
+</script>
+</body>
+</html>

@@ -31,9 +31,7 @@ class MainActivity : Activity() {
         } else if (!askedOverlay) {
             askedOverlay = true
             Toast.makeText(this, "Autorise « Tablette » à s'afficher par-dessus les autres applis, pour le bouton rond", Toast.LENGTH_LONG).show()
-            try {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            } catch (_: Exception) { }
+            Apps.askOverlay(this)
         }
     }
 

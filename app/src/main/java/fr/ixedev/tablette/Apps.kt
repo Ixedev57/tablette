@@ -73,14 +73,28 @@ object Apps {
             .filter { it.activityInfo.packageName != ctx.packageName }
         val pick = list.firstOrNull { it.activityInfo.packageName.contains("launcher3", true) }
             ?: list.firstOrNull { !it.activityInfo.packageName.contains("settings", true) }
-            ?: return false
-        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-            .setComponent(ComponentName(pick.activityInfo.packageName, pick.activityInfo.name))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (pick != null) {
+            val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .setComponent(ComponentName(pick.activityInfo.packageName, pick.activityInfo.name))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try { ctx.startActivity(i); return true } catch (_: Exception) { }
+        }
+        // Sinon : les réglages Android (on peut y changer l'appli d'accueil)
         return try {
-            ctx.startActivity(i); true
-        } catch (e: Exception) {
-            false
+            ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+        } catch (_: Exception) { false }
+    }
+
+    /** Ouvre l'écran d'autorisation « afficher par-dessus les autres applis ». */
+    fun askOverlay(ctx: Context) {
+        val uri = android.net.Uri.parse("package:" + ctx.packageName)
+        val tries = listOf(
+            Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, uri),
+            Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+        )
+        for (i in tries) {
+            try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: Exception) { }
         }
     }
 

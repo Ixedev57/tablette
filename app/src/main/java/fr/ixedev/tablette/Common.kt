@@ -26,12 +26,20 @@ object Prefs {
 
 /** Requêtes HTTP faites côté Android : pas de blocage CORS ni de souci HTTP/HTTPS. */
 object Http {
-    fun get(url: String): String {
+    fun get(url: String): String = request(url, null, emptyMap())
+
+    fun request(url: String, body: String?, headers: Map<String, String>): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15000
         c.readTimeout = 60000
         c.instanceFollowRedirects = true
         c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) Tablette/1.0")
+        for ((k, v) in headers) c.setRequestProperty(k, v)
+        if (body != null) {
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        }
         try {
             val code = c.responseCode
             val stream = if (code in 200..299) c.inputStream else c.errorStream

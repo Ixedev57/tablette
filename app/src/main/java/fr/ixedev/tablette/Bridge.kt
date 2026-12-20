@@ -20,7 +20,37 @@ class Bridge(private val act: Activity, private val web: WebView) {
         act.startActivity(Intent(act, IptvActivity::class.java))
     }
 
-    @JavascriptInterface fun openPanel() = OverlayService.send(act, OverlayService.ACTION_TOGGLE_PANEL)
+    @JavascriptInterface fun openTwitch() {
+        act.startActivity(Intent(act, TwitchActivity::class.java))
+    }
+
+    @JavascriptInterface fun openPanel() {
+        if (android.provider.Settings.canDrawOverlays(act)) OverlayService.send(act, OverlayService.ACTION_TOGGLE_PANEL)
+        else askOverlay()
+    }
+
+    @JavascriptInterface fun hasOverlay(): Boolean = android.provider.Settings.canDrawOverlays(act)
+
+    @JavascriptInterface fun askOverlay() {
+        act.runOnUiThread {
+            Toast.makeText(act, "Active « Tablette » dans la liste, puis reviens", Toast.LENGTH_LONG).show()
+            Apps.askOverlay(act)
+        }
+    }
+
+    /** Requête POST (Twitch) : headers en JSON {"Nom":"valeur"}. */
+    @JavascriptInterface fun httpPost(url: String, body: String, headersJson: String, callback: String) {
+        thread {
+            val r = try {
+                val h = JSONObject(headersJson)
+                val map = h.keys().asSequence().associateWith { h.getString(it) }
+                Http.request(url, body, map)
+            } catch (e: Exception) { "ERR:" + (e.message ?: e.javaClass.simpleName) }
+            act.runOnUiThread {
+                web.evaluateJavascript("$callback(${JSONObject.quote(r)})", null)
+            }
+        }
+    }
 
     @JavascriptInterface fun androidMode() {
         act.runOnUiThread {

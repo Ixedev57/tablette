@@ -59,6 +59,11 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
 
         <activity
+            android:name=".TwitchActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
+
+        <activity
             android:name=".PlayerActivity"
             android:exported="false"
             android:theme="@style/Theme.Tablette.Player"
