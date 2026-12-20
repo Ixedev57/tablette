@@ -64,7 +64,7 @@ $('bwifi').addEventListener('click',()=>P.wifi());
 $('bbt').addEventListener('click',()=>P.bluetooth());
 $('bhome').addEventListener('click',()=>P.home());
 $('brot').addEventListener('click',()=>P.rotate());
-let lockOn=st.lockEdges!==false;
+let lockOn=st.lockEdges===true;
 function drawLock(){$('blocks').textContent=lockOn?'Activé':'Désactivé';$('block').classList.toggle('on',lockOn)}
 $('bkill').addEventListener('click',()=>{P.killBackground&&P.killBackground();P.close()});
 $('block').addEventListener('click',()=>{lockOn=!lockOn;P.setLockEdges(lockOn);drawLock()});drawLock();

@@ -73,6 +73,8 @@ object Ui {
     fun immersive(activity: Activity) {
         val w = activity.window
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val ins = w.decorView.rootWindowInsets
+            if (ins != null && ins.isVisible(WindowInsets.Type.ime())) return
             w.setDecorFitsSystemWindows(false)
             w.insetsController?.let {
                 it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())

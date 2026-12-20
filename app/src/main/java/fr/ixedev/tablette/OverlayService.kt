@@ -118,7 +118,7 @@ class OverlayService : AccessibilityService() {
         val show = onHome || revealed || panel != null
         bubble?.visibility = if (show) View.VISIBLE else View.GONE
         edge?.visibility = if (onHome || androidMode) View.GONE else View.VISIBLE
-        val block = prefs.getBoolean("lockTop", true) && !androidMode
+        val block = prefs.getBoolean("lockTop2", false) && !androidMode
         if (block && blockTop == null) try { addBlockers() } catch (_: Exception) { }
         if (!block) removeBlockers()
     }
@@ -401,7 +401,7 @@ class OverlayService : AccessibilityService() {
                 .put("dim", prefs.getInt("dim", 0))
                 .put("vol", if (max > 0) vol * 100 / max else 0)
                 .put("timerEnd", timerEnd)
-                .put("lockEdges", prefs.getBoolean("lockTop", true))
+                .put("lockEdges", prefs.getBoolean("lockTop2", false))
                 .put("canWrite", Settings.System.canWrite(this@OverlayService))
                 .toString()
         }
@@ -473,7 +473,7 @@ class OverlayService : AccessibilityService() {
         }.let { }
 
         @JavascriptInterface fun setLockEdges(on: Boolean) = handler.post {
-            prefs.edit().putBoolean("lockTop", on).apply(); refreshBubble()
+            prefs.edit().putBoolean("lockTop2", on).apply(); refreshBubble()
         }.let { }
 
         /** Ferme les applis en arrière-plan (libère la mémoire). Renvoie le nombre d'applis fermées. */
