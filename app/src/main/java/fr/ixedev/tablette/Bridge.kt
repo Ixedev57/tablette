@@ -76,6 +76,7 @@ class Bridge(private val act: Activity, private val web: WebView) {
     }
 
     @JavascriptInterface fun androidMode() {
+        OverlayService.instance?.let { s -> s.handler.post { s.enterAndroidMode() } }
         act.runOnUiThread {
             if (!Apps.androidMode(act)) Toast.makeText(act, "Accueil Android introuvable", Toast.LENGTH_SHORT).show()
         }

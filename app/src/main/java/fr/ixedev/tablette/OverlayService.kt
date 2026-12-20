@@ -83,6 +83,7 @@ class OverlayService : AccessibilityService() {
             addFilter()
             addBubble()
             addEdge()
+            addBlockers()
             refreshBubble()
         } catch (e: Exception) {
             Toast.makeText(this, "Bouton rond : erreur " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
@@ -92,6 +93,7 @@ class OverlayService : AccessibilityService() {
     // ---------- Où est-on : accueil ou autre appli ? ----------
 
     private var onHome = true
+    private var androidMode = false
     private var revealed = false
     private val hideAgain = Runnable { revealed = false; refreshBubble() }
     private val ignored = setOf("com.android.systemui", "android")
@@ -108,7 +110,7 @@ class OverlayService : AccessibilityService() {
         } else {
             onHome = false
         }
-        if (onHome) revealed = false
+        if (onHome) { revealed = false; androidMode = false }
         refreshBubble()
     }
 
@@ -116,7 +118,41 @@ class OverlayService : AccessibilityService() {
     private fun refreshBubble() {
         val show = onHome || revealed || panel != null
         bubble?.visibility = if (show) View.VISIBLE else View.GONE
-        edge?.visibility = if (onHome) View.GONE else View.VISIBLE
+        edge?.visibility = if (onHome || androidMode) View.GONE else View.VISIBLE
+        val block = prefs.getBoolean("lockEdges", true) && !androidMode
+        listOf(blockTop, blockBottom).forEach { it?.visibility = if (block) View.VISIBLE else View.GONE }
+    }
+
+    fun enterAndroidMode() { androidMode = true; refreshBubble() }
+
+    // ---------- Bandes invisibles : empêchent les menus d'Android (volet du haut, barre du bas) ----------
+
+    private var blockTop: View? = null
+    private var blockBottom: View? = null
+
+    private fun sysDimen(name: String, fallbackDp: Int): Int {
+        val id = resources.getIdentifier(name, "dimen", "android")
+        val v = if (id > 0) resources.getDimensionPixelSize(id) else 0
+        return if (v > 0) v else dp(fallbackDp)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun addBlockers() {
+        fun strip(height: Int, gravity: Int): View {
+            val v = View(this)
+            v.setOnTouchListener { _, _ -> true }   // absorbe le toucher : Android ne le reçoit pas
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, height, overlayType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            )
+            lp.gravity = gravity
+            wm.addView(v, lp)
+            return v
+        }
+        blockTop = strip(sysDimen("status_bar_height", 28) + dp(4), Gravity.TOP or Gravity.START)
+        blockBottom = strip(sysDimen("navigation_bar_height", 48), Gravity.BOTTOM or Gravity.START)
     }
 
     private fun reveal() {
@@ -359,6 +395,7 @@ class OverlayService : AccessibilityService() {
                 .put("dim", prefs.getInt("dim", 0))
                 .put("vol", if (max > 0) vol * 100 / max else 0)
                 .put("timerEnd", timerEnd)
+                .put("lockEdges", prefs.getBoolean("lockEdges", true))
                 .put("canWrite", Settings.System.canWrite(this@OverlayService))
                 .toString()
         }
@@ -368,6 +405,7 @@ class OverlayService : AccessibilityService() {
         @JavascriptInterface fun home() = handler.post { closePanel(); Apps.goHome(this@OverlayService) }.let { }
 
         @JavascriptInterface fun androidMode() = handler.post {
+            androidMode = true
             closePanel()
             Apps.androidMode(this@OverlayService)
         }.let { }
@@ -428,6 +466,10 @@ class OverlayService : AccessibilityService() {
             Settings.System.putInt(contentResolver, Settings.System.USER_ROTATION, (cur + 1) % 4)
         }.let { }
 
+        @JavascriptInterface fun setLockEdges(on: Boolean) = handler.post {
+            prefs.edit().putBoolean("lockEdges", on).apply(); refreshBubble()
+        }.let { }
+
         /** Minuteur en minutes ; 0 = annuler. */
         @JavascriptInterface fun timer(minutes: Double) = handler.post { setTimer(minutes) }.let { }
     }
@@ -446,10 +488,12 @@ class OverlayService : AccessibilityService() {
     private fun cleanup() {
         handler.removeCallbacksAndMessages(null)
         closePanel()
-        listOf(bubble, filter, edge).forEach { v -> v?.let { try { wm.removeView(it) } catch (_: Exception) { } } }
+        listOf(bubble, filter, edge, blockTop, blockBottom).forEach { v -> v?.let { try { wm.removeView(it) } catch (_: Exception) { } } }
         bubble = null
         filter = null
         edge = null
+        blockTop = null
+        blockBottom = null
         if (instance === this) instance = null
     }
 
