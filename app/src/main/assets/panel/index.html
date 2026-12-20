@@ -40,7 +40,7 @@ h3{margin:16px 0 8px;font:600 14px Inter,system-ui,sans-serif;color:var(--mute)}
     <button id="bhome">Accueil<small>Fermer l'appli</small></button>
     <button id="bandroid">Mode Android<small>Appui long</small></button>
     <button id="brot">Rotation<small>Tourner l'écran</small></button>
-    <button id="block">Menus Android<small id="blocks"></small></button>
+    <button id="block">Bloquer menus<small id="blocks"></small></button>
   </div>
   <h3>Écran et son</h3>
   <div class="sl"><label for="rbri">Luminosité</label><input id="rbri" type="range" min="1" max="100"><output id="obri"></output></div>
@@ -63,8 +63,8 @@ $('bwifi').addEventListener('click',()=>P.wifi());
 $('bbt').addEventListener('click',()=>P.bluetooth());
 $('bhome').addEventListener('click',()=>P.home());
 $('brot').addEventListener('click',()=>P.rotate());
-let lockOn=st.lockEdges!==false;
-function drawLock(){$('blocks').textContent=lockOn?'Bloqués':'Autorisés';$('block').classList.toggle('on',lockOn)}
+let lockOn=st.lockEdges===true;
+function drawLock(){$('blocks').textContent=lockOn?'Activé (test)':'Désactivé';$('block').classList.toggle('on',lockOn)}
 $('block').addEventListener('click',()=>{lockOn=!lockOn;P.setLockEdges(lockOn);drawLock()});drawLock();
 let lp;const ba=$('bandroid');
 ba.addEventListener('pointerdown',()=>{lp=setTimeout(()=>P.androidMode(),1000)});

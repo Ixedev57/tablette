@@ -83,7 +83,6 @@ class OverlayService : AccessibilityService() {
             addFilter()
             addBubble()
             addEdge()
-            addBlockers()
             refreshBubble()
         } catch (e: Exception) {
             Toast.makeText(this, "Bouton rond : erreur " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
@@ -119,8 +118,9 @@ class OverlayService : AccessibilityService() {
         val show = onHome || revealed || panel != null
         bubble?.visibility = if (show) View.VISIBLE else View.GONE
         edge?.visibility = if (onHome || androidMode) View.GONE else View.VISIBLE
-        val block = prefs.getBoolean("lockEdges", true) && !androidMode
-        listOf(blockTop, blockBottom).forEach { it?.visibility = if (block) View.VISIBLE else View.GONE }
+        val block = prefs.getBoolean("lockEdges2", false) && !androidMode
+        if (block && blockTop == null) try { addBlockers() } catch (_: Exception) { }
+        if (!block) removeBlockers()
     }
 
     fun enterAndroidMode() { androidMode = true; refreshBubble() }
@@ -134,6 +134,12 @@ class OverlayService : AccessibilityService() {
         val id = resources.getIdentifier(name, "dimen", "android")
         val v = if (id > 0) resources.getDimensionPixelSize(id) else 0
         return if (v > 0) v else dp(fallbackDp)
+    }
+
+    private fun removeBlockers() {
+        listOf(blockTop, blockBottom).forEach { v -> v?.let { try { wm.removeView(it) } catch (_: Exception) { } } }
+        blockTop = null
+        blockBottom = null
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -395,7 +401,7 @@ class OverlayService : AccessibilityService() {
                 .put("dim", prefs.getInt("dim", 0))
                 .put("vol", if (max > 0) vol * 100 / max else 0)
                 .put("timerEnd", timerEnd)
-                .put("lockEdges", prefs.getBoolean("lockEdges", true))
+                .put("lockEdges", prefs.getBoolean("lockEdges2", false))
                 .put("canWrite", Settings.System.canWrite(this@OverlayService))
                 .toString()
         }
@@ -467,7 +473,7 @@ class OverlayService : AccessibilityService() {
         }.let { }
 
         @JavascriptInterface fun setLockEdges(on: Boolean) = handler.post {
-            prefs.edit().putBoolean("lockEdges", on).apply(); refreshBubble()
+            prefs.edit().putBoolean("lockEdges2", on).apply(); refreshBubble()
         }.let { }
 
         /** Minuteur en minutes ; 0 = annuler. */
