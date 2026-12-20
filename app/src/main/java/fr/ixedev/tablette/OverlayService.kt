@@ -118,7 +118,7 @@ class OverlayService : AccessibilityService() {
         val show = onHome || revealed || panel != null
         bubble?.visibility = if (show) View.VISIBLE else View.GONE
         edge?.visibility = if (onHome || androidMode) View.GONE else View.VISIBLE
-        val block = prefs.getBoolean("lockEdges2", false) && !androidMode
+        val block = prefs.getBoolean("lockTop", true) && !androidMode
         if (block && blockTop == null) try { addBlockers() } catch (_: Exception) { }
         if (!block) removeBlockers()
     }
@@ -157,8 +157,8 @@ class OverlayService : AccessibilityService() {
             wm.addView(v, lp)
             return v
         }
+        // Seulement en haut (volet de notifications) : une bande en bas cachait le clavier et faisait planter Launcher3
         blockTop = strip(sysDimen("status_bar_height", 28) + dp(4), Gravity.TOP or Gravity.START)
-        blockBottom = strip(sysDimen("navigation_bar_height", 48), Gravity.BOTTOM or Gravity.START)
     }
 
     private fun reveal() {
@@ -401,7 +401,7 @@ class OverlayService : AccessibilityService() {
                 .put("dim", prefs.getInt("dim", 0))
                 .put("vol", if (max > 0) vol * 100 / max else 0)
                 .put("timerEnd", timerEnd)
-                .put("lockEdges", prefs.getBoolean("lockEdges2", false))
+                .put("lockEdges", prefs.getBoolean("lockTop", true))
                 .put("canWrite", Settings.System.canWrite(this@OverlayService))
                 .toString()
         }
@@ -473,8 +473,23 @@ class OverlayService : AccessibilityService() {
         }.let { }
 
         @JavascriptInterface fun setLockEdges(on: Boolean) = handler.post {
-            prefs.edit().putBoolean("lockEdges2", on).apply(); refreshBubble()
+            prefs.edit().putBoolean("lockTop", on).apply(); refreshBubble()
         }.let { }
+
+        /** Ferme les applis en arrière-plan (libère la mémoire). Renvoie le nombre d'applis fermées. */
+        @JavascriptInterface fun killBackground(): Int {
+            val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+            val running = try { am.runningAppProcesses?.flatMap { it.pkgList.toList() }?.toSet() ?: emptySet() } catch (_: Exception) { emptySet<String>() }
+            val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val pkgs = packageManager.queryIntentActivities(launch, 0).map { it.activityInfo.packageName }.toSet()
+            var n = 0
+            for (p in pkgs) {
+                if (p == packageName || p.contains("launcher", true) || p.contains("inputmethod", true)) continue
+                try { am.killBackgroundProcesses(p); if (p in running || running.isEmpty()) n++ } catch (_: Exception) { }
+            }
+            handler.post { Toast.makeText(this@OverlayService, "Applis en arrière-plan fermées", Toast.LENGTH_SHORT).show() }
+            return n
+        }
 
         /** Minuteur en minutes ; 0 = annuler. */
         @JavascriptInterface fun timer(minutes: Double) = handler.post { setTimer(minutes) }.let { }
