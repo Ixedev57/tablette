@@ -6,7 +6,10 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
-import androidx.core.content.FileProvider
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.pm.PackageInstaller
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -58,15 +61,44 @@ object Updater {
                 c.readTimeout = 60000
                 c.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
                 c.disconnect()
-                val uri = FileProvider.getUriForFile(act, act.packageName + ".files", file)
-                val i = Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                act.runOnUiThread { act.startActivity(i) }
+                // Installation par « session » (comme un magasin d'applis) :
+                // Android 13 ne bloque alors plus l'accessibilité comme « paramètre restreint »
+                val pi = act.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                val id = pi.createSession(params)
+                pi.openSession(id).use { session ->
+                    session.openWrite("tablette.apk", 0, file.length()).use { out ->
+                        file.inputStream().use { it.copyTo(out) }
+                        session.fsync(out)
+                    }
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+                    val pending = PendingIntent.getBroadcast(act, id, Intent(act, InstallReceiver::class.java), flags)
+                    session.commit(pending.intentSender)
+                }
             } catch (e: Exception) {
                 act.runOnUiThread {
                     Toast.makeText(act, "Mise à jour impossible : " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
                 }
+            }
+        }
+    }
+}
+
+/** Reçoit l'avancement de l'installation et affiche la confirmation d'Android. */
+class InstallReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(confirm)
+            }
+            PackageInstaller.STATUS_SUCCESS -> { }
+            else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "erreur inconnue"
+                Toast.makeText(context, "Installation échouée : $msg", Toast.LENGTH_LONG).show()
             }
         }
     }
