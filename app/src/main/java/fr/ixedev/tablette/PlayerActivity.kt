@@ -26,7 +26,17 @@ class PlayerActivity : Activity() {
     private var player: MediaPlayer? = null
     private lateinit var info: TextView
     private val handler = Handler(Looper.getMainLooper())
-    private val hideInfo = Runnable { info.visibility = View.GONE }
+    private val hideInfo = Runnable { info.visibility = View.GONE; scoresBtn?.visibility = View.GONE }
+    private var side: android.webkit.WebView? = null
+    private var scoresBtn: TextView? = null
+
+    private fun dpx(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun setSide(open: Boolean) {
+        side?.visibility = if (open) View.VISIBLE else View.GONE
+        scoresBtn?.text = if (open) "Masquer les scores" else "Scores"
+        Prefs.of(this).edit().putBoolean("sideOpen", open).apply()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,10 +45,42 @@ class PlayerActivity : Activity() {
         val url = intent.getStringExtra("url") ?: run { finish(); return }
         val title = intent.getStringExtra("title") ?: ""
 
+        // Vidéo à gauche, colonne de scores à droite (masquable)
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
+        val row = android.widget.LinearLayout(this)
+        row.orientation = android.widget.LinearLayout.HORIZONTAL
+        root.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val videoBox = FrameLayout(this)
+        row.addView(videoBox, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         val video = VLCVideoLayout(this)
-        root.addView(video, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        videoBox.addView(video, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        val sideWeb = android.webkit.WebView(this)
+        Ui.setupWebView(sideWeb)
+        sideWeb.addJavascriptInterface(Bridge(this, sideWeb), "Android")
+        sideWeb.addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface fun hide() = runOnUiThread { setSide(false) }
+        }, "Side")
+        side = sideWeb
+        val sideW = (resources.displayMetrics.widthPixels * 0.27f).toInt().coerceAtLeast(dpx(240))
+        row.addView(sideWeb, android.widget.LinearLayout.LayoutParams(sideW, android.widget.LinearLayout.LayoutParams.MATCH_PARENT))
+        sideWeb.loadUrl("file:///android_asset/side/index.html")
+
+        val btn = TextView(this).apply {
+            text = "Scores"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setBackgroundColor(Color.argb(170, 0, 0, 0))
+            setPadding(dpx(16), dpx(10), dpx(16), dpx(10))
+            setOnClickListener { setSide(side?.visibility != View.VISIBLE) }
+        }
+        val blp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        blp.gravity = Gravity.TOP or Gravity.END
+        blp.setMargins(dpx(12), dpx(12), dpx(12), dpx(12))
+        videoBox.addView(btn, blp)
+        scoresBtn = btn
+        setSide(Prefs.of(this).getBoolean("sideOpen", false))
 
         info = TextView(this)
         info.setTextColor(Color.WHITE)
@@ -49,8 +91,8 @@ class PlayerActivity : Activity() {
         val lp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
         lp.gravity = Gravity.TOP or Gravity.START
         lp.setMargins(24, 24, 24, 24)
-        root.addView(info, lp)
-        root.setOnClickListener { showInfo(title) }
+        videoBox.addView(info, lp)
+        videoBox.setOnClickListener { showInfo(title) }
         setContentView(root)
 
         val vlc = LibVLC(this, arrayListOf(
@@ -89,6 +131,7 @@ class PlayerActivity : Activity() {
     private fun showInfo(title: String) {
         info.text = title
         info.visibility = View.VISIBLE
+        scoresBtn?.visibility = View.VISIBLE
         handler.removeCallbacks(hideInfo)
         handler.postDelayed(hideInfo, 3500)
     }
@@ -111,6 +154,7 @@ class PlayerActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        side?.destroy()
         player?.let {
             it.setEventListener(null)
             it.stop()

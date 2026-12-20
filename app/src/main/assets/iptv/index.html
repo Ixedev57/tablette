@@ -57,6 +57,17 @@ button,input{font:inherit;color:inherit}
 .card span{display:block;padding:8px 10px;font-size:14px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .more{margin:18px auto 0;display:block}
 
+/* Scores */
+.mrows{display:grid;gap:8px;max-width:900px}
+.m{display:grid;grid-template-columns:70px minmax(0,1fr) auto minmax(0,1fr) 44px;align-items:center;gap:10px;background:var(--card);border-radius:12px;padding:10px 12px;min-height:56px}
+.m .tm{color:var(--mute);font-size:13px}
+.m .tm.live{color:#ff5c5c;font-weight:700}
+.m .h{text-align:right}
+.m .h,.m .a{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m .sc{font-weight:700;font-size:16px;min-width:56px;text-align:center}
+.m .lg{grid-column:2/5;color:var(--mute);font-size:12px;margin-top:-6px}
+.fav{margin-left:auto}
+
 /* Fiche série */
 #series{position:fixed;inset:0;background:var(--bg);display:grid;grid-template-rows:auto minmax(0,1fr)}
 #series header{display:flex;align-items:center;gap:12px;padding:38px 16px 12px;border-bottom:1px solid var(--line)}
@@ -99,7 +110,7 @@ button,input{font:inherit;color:inherit}
   <div id="top">
     <button class="ib" id="bhome" aria-label="Accueil"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg></button>
     <div id="tabs">
-      <button data-t="live">Direct</button><button data-t="vod">Films</button><button data-t="series">Séries</button>
+      <button data-t="live">Direct</button><button data-t="vod">Films</button><button data-t="series">Séries</button><button data-t="scores">Scores</button>
     </div>
     <input id="q" placeholder="Rechercher dans la catégorie" autocomplete="off">
     <button class="ib" id="bopts" aria-label="Réglages"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></button>
@@ -124,6 +135,7 @@ button,input{font:inherit;color:inherit}
   </div>
 </div>
 
+<script src="../common/scores.js"></script>
 <script>
 {
 // ----- Pont Android (faux en navigateur) -----
@@ -174,7 +186,32 @@ const saveFavs=()=>A.set('favs',JSON.stringify(favs));
 const CAT={live:'get_live_categories',vod:'get_vod_categories',series:'get_series_categories'};
 const ITEMS={live:'get_live_streams',vod:'get_vod_streams',series:'get_series'};
 let tab='live',cat='',items=[],shown=0,cats=[];
+// ----- Onglet Scores -----
+let follow=window.Scores?Scores.followed():{},smatches=[];
+function cleanFollow(){const lim=Date.now()-36*3600e3;for(const k in follow)if(new Date(follow[k].date).getTime()<lim)delete follow[k];Scores.setFollowed(follow)}
+function openScores(){
+ cleanFollow();
+ const cs=[{id:'__f',name:'★ Mes matchs'}].concat(Scores.LEAGUES.map(l=>({id:l.id,name:l.group+' · '+l.name})));
+ $('cats').innerHTML=cs.map(c=>`<button data-c="${c.id}">${esc(c.name)}</button>`).join('');
+ openLeague(A.get('cat_scores')||'fra.1');
+}
+async function openLeague(id){
+ cat=id;A.set('cat_scores',id);
+ document.querySelectorAll('#cats button').forEach(b=>b.classList.toggle('on',b.dataset.c===id));
+ status('Chargement des matchs…');
+ try{
+  if(id==='__f'){
+   const leagues=[...new Set(Object.values(follow).map(f=>f.league))];
+   const all=(await Promise.all(leagues.map(l=>Scores.load(l).catch(()=>[])))).flat();
+   smatches=all.filter(m=>follow[m.id]);
+  }else smatches=await Scores.load(id);
+ }catch(e){status('Erreur : '+e.message);return}
+ if(cat!==id)return;
+ if(!smatches.length){status(id==='__f'?'Aucun match suivi : choisis une compétition et touche ☆ à côté des matchs.':'Pas de match aujourd\'hui dans cette compétition.');return}
+ $('list').innerHTML='<div class="mrows">'+smatches.map((m,i)=>`<div class="m"><span class="tm ${m.state==='in'?'live':''}">${esc(m.detail)}</span><span class="h">${esc(m.home)}</span><span class="sc">${m.state==='pre'?'–':esc(m.hs)+' - '+esc(m.as)}</span><span class="a">${esc(m.away)}</span><button class="fav ${follow[m.id]?'on':''}" data-m="${i}" aria-label="Suivre">${follow[m.id]?'★':'☆'}</button>${id==='__f'?`<span class="lg">${esc(m.leagueName)}</span>`:''}</div>`).join('')+'</div>';
+}
 async function openTab(t){
+ if(t==='scores'){tab=t;A.set('tab',t);document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('q').value='';openScores();return}
  tab=t;A.set('tab',t);
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
  $('q').value='';$('cats').innerHTML='';status('Chargement des catégories…');
@@ -220,6 +257,9 @@ function render(more){
 }
 let renderList=[];
 $('list').addEventListener('click',e=>{
+ const fm=e.target.closest('[data-m]');
+ if(fm){const m=smatches[+fm.dataset.m];if(follow[m.id])delete follow[m.id];else follow[m.id]={league:m.league,home:m.home,away:m.away,date:m.date};Scores.setFollowed(follow);fm.classList.toggle('on');fm.textContent=follow[m.id]?'★':'☆';return}
+ if(tab==='scores')return;
  if(e.target.id==='more'){const top=$('list').scrollTop;render(true);$('list').scrollTop=top;return}
  const f=e.target.closest('[data-f]');
  if(f){const s=renderList[+f.dataset.f];if(favs[s.stream_id])delete favs[s.stream_id];else favs[s.stream_id]={stream_id:s.stream_id,name:s.name,stream_icon:s.stream_icon};saveFavs();f.classList.toggle('on');f.textContent=favs[s.stream_id]?'★':'☆';return}
@@ -228,9 +268,9 @@ $('list').addEventListener('click',e=>{
  else if(tab==='vod')A.play(`${srv}/movie/${U()}/${s.stream_id}.${s.container_extension||'mp4'}`,s.name);
  else openSeries(s);
 });
-$('cats').addEventListener('click',e=>{const b=e.target.closest('button');if(b)openCat(b.dataset.c)});
+$('cats').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab==='scores'?openLeague(b.dataset.c):openCat(b.dataset.c)});
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.t!==tab)openTab(b.dataset.t)});
-let qt;$('q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(()=>render(),200)});
+let qt;$('q').addEventListener('input',()=>{if(tab==='scores')return;clearTimeout(qt);qt=setTimeout(()=>render(),200)});
 
 // ----- Séries -----
 let sinfo=null,season='';

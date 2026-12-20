@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Scores</title>
+<style>
+:root{--bg:#0c0f14;--card:#171c24;--ink:#f2f4f7;--mute:#8e97a8;--acc:#0fa37f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.35 Inter,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+header{display:flex;align-items:center;gap:8px;padding:12px 12px 8px}
+header b{flex:1;font-size:16px}
+header small{color:var(--mute);font-size:12px}
+#x{width:40px;height:40px;border:0;border-radius:50%;background:#222833;color:#fff;font-size:20px}
+#list{overflow:auto;height:calc(100% - 64px);padding:0 10px 20px}
+.lg{color:var(--mute);font-size:12px;margin:12px 4px 6px;text-transform:uppercase;letter-spacing:.02em}
+.m{background:var(--card);border-radius:10px;padding:8px 10px;margin-bottom:6px;transition:background .4s}
+.m.flash{background:#0fa37f}
+.l{display:flex;justify-content:space-between;gap:8px}
+.l span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.l b{flex:none;font-size:16px}
+.st{font-size:12px;color:var(--mute);margin-top:2px}
+.st.live{color:#ff5c5c;font-weight:700}
+#empty{color:var(--mute);padding:16px 6px;font-size:14px}
+</style>
+</head>
+<body>
+<header><b>Mes matchs</b><small id="upd"></small><button id="x" aria-label="Masquer">×</button></header>
+<div id="list"><div id="empty">Chargement…</div></div>
+<script src="../common/scores.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('x').addEventListener('click',()=>window.Side&&Side.hide());
+let prev={};
+async function refresh(){
+ const follow=Scores.followed();
+ const ids=Object.keys(follow);
+ if(!ids.length){$('list').innerHTML='<div id="empty">Aucun match suivi. Dans Mon IPTV → Scores, touche ☆ à côté des matchs à suivre.</div>';return}
+ const leagues=[...new Set(ids.map(k=>follow[k].league))];
+ const res=await Promise.all(leagues.map(l=>Scores.load(l).catch(()=>null)));
+ const ms=res.filter(Boolean).flat().filter(m=>follow[m.id]);
+ // Annonce les buts / points marqués depuis la dernière mise à jour
+ const flash=new Set();
+ for(const m of ms){const p=prev[m.id];const now=m.hs+'-'+m.as;if(p!==undefined&&p!==now&&m.state==='in'){flash.add(m.id);if(m.sport!=='tennis')Android.toast(`${m.sport==='soccer'?'BUT ! ':''}${m.home} ${m.hs}-${m.as} ${m.away} (${m.detail})`)}prev[m.id]=now}
+ // En direct d'abord, puis à venir, puis terminés
+ const order={in:0,pre:1,post:2};ms.sort((a,b)=>(order[a.state]-order[b.state])||(new Date(a.date)-new Date(b.date)));
+ let html='',last='';
+ for(const m of ms){
+  if(m.leagueName!==last){html+=`<div class="lg">${esc(m.leagueName)}</div>`;last=m.leagueName}
+  const sc=m.state==='pre';
+  html+=`<div class="m ${flash.has(m.id)?'flash':''}"><div class="l"><span>${esc(m.home)}</span><b>${sc?'':esc(m.hs)}</b></div><div class="l"><span>${esc(m.away)}</span><b>${sc?'':esc(m.as)}</b></div><div class="st ${m.state==='in'?'live':''}">${esc(m.detail)}</div></div>`;
+ }
+ $('list').innerHTML=html||'<div id="empty">Matchs suivis introuvables (peut-être terminés depuis longtemps).</div>';
+ $('upd').textContent=new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+ setTimeout(()=>document.querySelectorAll('.flash').forEach(e=>e.classList.remove('flash')),4000);
+}
+refresh();setInterval(refresh,60000);
+}
+</script>
+</body>
+</html>
