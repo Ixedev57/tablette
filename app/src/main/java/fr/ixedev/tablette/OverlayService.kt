@@ -82,12 +82,102 @@ class OverlayService : AccessibilityService() {
         try {
             addFilter()
             addBubble()
+            addEdge()
+            refreshBubble()
         } catch (e: Exception) {
             Toast.makeText(this, "Bouton rond : erreur " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
         }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) { }
+    // ---------- Où est-on : accueil ou autre appli ? ----------
+
+    private var onHome = true
+    private var revealed = false
+    private val hideAgain = Runnable { revealed = false; refreshBubble() }
+    private val ignored = setOf("com.android.systemui", "android")
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        val cls = event.className?.toString() ?: ""
+        if (pkg in ignored || pkg.contains("inputmethod") || pkg.contains("keyboard")) return
+        if (pkg == packageName) {
+            // Nos propres fenêtres (panneau, bouton) ne comptent pas : seulement nos écrans
+            if (!cls.startsWith(packageName)) return
+            onHome = cls.endsWith(".MainActivity")
+        } else {
+            onHome = false
+        }
+        if (onHome) revealed = false
+        refreshBubble()
+    }
+
+    /** Bouton rond : visible sur l'accueil ; dans une appli, seulement après un appui de 2 s sur le bord gauche. */
+    private fun refreshBubble() {
+        val show = onHome || revealed || panel != null
+        bubble?.visibility = if (show) View.VISIBLE else View.GONE
+        edge?.visibility = if (onHome) View.GONE else View.VISIBLE
+    }
+
+    private fun reveal() {
+        revealed = true
+        refreshBubble()
+        bubble?.let { b ->
+            b.alpha = 1f
+            b.animate().scaleX(1.3f).scaleY(1.3f).setDuration(150).withEndAction {
+                b.animate().scaleX(1f).scaleY(1f).setDuration(150).withEndAction { b.alpha = 0.3f }.start()
+            }.start()
+        }
+        handler.removeCallbacks(hideAgain)
+        handler.postDelayed(hideAgain, 8000)
+    }
+
+    // ---------- Bord gauche : glisser vers la droite = accueil, appui 2 s = bouton rond ----------
+
+    private var edge: View? = null
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun addEdge() {
+        val w = dp(18)
+        val v = android.widget.FrameLayout(this)
+        val line = View(this)
+        line.setBackgroundColor(Color.argb(45, 255, 255, 255))
+        v.addView(line, android.widget.FrameLayout.LayoutParams(dp(3), android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+        val m = resources.displayMetrics
+        val lp = WindowManager.LayoutParams(
+            w, (m.heightPixels * 0.6f).toInt(), overlayType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+
+        var x0 = 0f; var y0 = 0f; var done = false
+        val longPress = Runnable { done = true; reveal() }
+        v.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    x0 = e.rawX; y0 = e.rawY; done = false
+                    line.setBackgroundColor(Color.argb(140, 255, 255, 255))
+                    handler.postDelayed(longPress, 2000)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - x0; val dy = e.rawY - y0
+                    if (abs(dx) > dp(10) || abs(dy) > dp(10)) handler.removeCallbacks(longPress)
+                    if (!done && dx > dp(70) && abs(dy) < dx) {
+                        done = true
+                        performGlobalAction(GLOBAL_ACTION_HOME)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPress)
+                    line.setBackgroundColor(Color.argb(45, 255, 255, 255))
+                }
+            }
+            true
+        }
+        wm.addView(v, lp)
+        edge = v
+    }
 
     override fun onInterrupt() { }
 
@@ -172,6 +262,7 @@ class OverlayService : AccessibilityService() {
         web.loadUrl("file:///android_asset/panel/index.html")
         wm.addView(web, lp)
         panel = web
+        handler.removeCallbacks(hideAgain)
         // Le bouton rond reste au-dessus du panneau
         bubble?.let { b -> bubbleLp?.let { wm.removeView(b); wm.addView(b, it) } }
     }
@@ -182,6 +273,11 @@ class OverlayService : AccessibilityService() {
             it.destroy()
         }
         panel = null
+        if (!onHome) {
+            handler.removeCallbacks(hideAgain)
+            handler.postDelayed(hideAgain, 5000)
+        }
+        refreshBubble()
     }
 
     // ---------- Filtre d'écran : chaleur et assombrir ----------
@@ -350,9 +446,10 @@ class OverlayService : AccessibilityService() {
     private fun cleanup() {
         handler.removeCallbacksAndMessages(null)
         closePanel()
-        listOf(bubble, filter).forEach { v -> v?.let { try { wm.removeView(it) } catch (_: Exception) { } } }
+        listOf(bubble, filter, edge).forEach { v -> v?.let { try { wm.removeView(it) } catch (_: Exception) { } } }
         bubble = null
         filter = null
+        edge = null
         if (instance === this) instance = null
     }
 
