@@ -43,6 +43,7 @@ h3{margin:16px 0 8px;font:600 14px Inter,system-ui,sans-serif;color:var(--mute)}
     <button id="block">Bloquer le volet<small id="blocks"></small></button>
     <button id="bkill">Fermer les applis<small>En arrière-plan</small></button>
     <button id="bupd">Mises à jour<small>Vérifier maintenant</small></button>
+    <button id="bset">Paramètres<small>De la tablette</small></button>
   </div>
   <h3>Écran et son</h3>
   <div class="sl"><label for="rbri">Luminosité</label><input id="rbri" type="range" min="1" max="100"><output id="obri"></output></div>
@@ -55,7 +56,7 @@ h3{margin:16px 0 8px;font:600 14px Inter,system-ui,sans-serif;color:var(--mute)}
 </section>
 <script>
 {
-const P = window.P || {state:()=>JSON.stringify({bri:80,warm:0,dim:0,vol:60,timerEnd:0}),close(){},home(){},androidMode(){},wifi(){},bluetooth(){},rotate(){},setLockEdges(){},killBackground(){},checkUpdates(){},setBri(){},setWarm(){},setDim(){},setVol(){},timer(){}};
+const P = window.P || {state:()=>JSON.stringify({bri:80,warm:0,dim:0,vol:60,timerEnd:0}),close(){},home(){},androidMode(){},wifi(){},bluetooth(){},rotate(){},setLockEdges(){},killBackground(){},checkUpdates(){},settings(){},setBri(){},setWarm(){},setDim(){},setVol(){},timer(){}};
 const $=i=>document.getElementById(i);
 let st={};try{st=JSON.parse(P.state())}catch(e){}
 
@@ -67,6 +68,7 @@ $('bhome').addEventListener('click',()=>P.home());
 $('brot').addEventListener('click',()=>P.rotate());
 let lockOn=st.lockEdges===true;
 function drawLock(){$('blocks').textContent=lockOn?'Activé':'Désactivé';$('block').classList.toggle('on',lockOn)}
+$('bset').addEventListener('click',()=>P.settings&&P.settings());
 $('bupd').addEventListener('click',()=>P.checkUpdates&&P.checkUpdates());
 $('bkill').addEventListener('click',()=>{P.killBackground&&P.killBackground();P.close()});
 $('block').addEventListener('click',()=>{lockOn=!lockOn;P.setLockEdges(lockOn);drawLock()});drawLock();
