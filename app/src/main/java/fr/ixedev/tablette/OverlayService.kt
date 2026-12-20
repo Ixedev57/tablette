@@ -79,6 +79,7 @@ class OverlayService : AccessibilityService() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         audio = getSystemService(AUDIO_SERVICE) as AudioManager
         instance = this
+        resetRotation()
         try {
             addFilter()
             addBubble()
@@ -96,6 +97,15 @@ class OverlayService : AccessibilityService() {
     private var revealed = false
     private val hideAgain = Runnable { revealed = false; refreshBubble() }
     private val ignored = setOf("com.android.systemui", "android")
+
+    /** Remet l'écran à l'horizontale normale (une orientation inhabituelle faisait planter Launcher3). */
+    private fun resetRotation() {
+        if (!Settings.System.canWrite(this)) return
+        try {
+            Settings.System.putInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0)
+            Settings.System.putInt(contentResolver, Settings.System.USER_ROTATION, 0)
+        } catch (_: Exception) { }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -118,9 +128,7 @@ class OverlayService : AccessibilityService() {
         val show = onHome || revealed || panel != null
         bubble?.visibility = if (show) View.VISIBLE else View.GONE
         edge?.visibility = if (onHome || androidMode) View.GONE else View.VISIBLE
-        val block = prefs.getBoolean("lockTop2", false) && !androidMode
-        if (block && blockTop == null) try { addBlockers() } catch (_: Exception) { }
-        if (!block) removeBlockers()
+        removeBlockers()
     }
 
     fun enterAndroidMode() { androidMode = true; refreshBubble() }
@@ -469,7 +477,7 @@ class OverlayService : AccessibilityService() {
             }
             val cur = try { Settings.System.getInt(contentResolver, Settings.System.USER_ROTATION) } catch (_: Exception) { 0 }
             Settings.System.putInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0)
-            Settings.System.putInt(contentResolver, Settings.System.USER_ROTATION, (cur + 1) % 4)
+            Settings.System.putInt(contentResolver, Settings.System.USER_ROTATION, if (cur == 0) 1 else 0)
         }.let { }
 
         @JavascriptInterface fun setLockEdges(on: Boolean) = handler.post {
@@ -488,7 +496,9 @@ class OverlayService : AccessibilityService() {
             val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
             val running = try { am.runningAppProcesses?.flatMap { it.pkgList.toList() }?.toSet() ?: emptySet() } catch (_: Exception) { emptySet<String>() }
             val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val pkgs = packageManager.queryIntentActivities(launch, 0).map { it.activityInfo.packageName }.toSet()
+            val pkgs = packageManager.queryIntentActivities(launch, 0)
+                .filter { (it.activityInfo.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0 }
+                .map { it.activityInfo.packageName }.toSet()
             var n = 0
             for (p in pkgs) {
                 if (p == packageName || p.contains("launcher", true) || p.contains("inputmethod", true)) continue

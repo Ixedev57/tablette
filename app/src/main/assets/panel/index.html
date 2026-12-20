@@ -38,9 +38,8 @@ h3{margin:16px 0 8px;font:600 14px Inter,system-ui,sans-serif;color:var(--mute)}
     <button id="bwifi">Wi-Fi<small>Choisir un réseau</small></button>
     <button id="bbt">Bluetooth<small>Appareils</small></button>
     <button id="bhome">Accueil<small>Fermer l'appli</small></button>
-    <button id="bandroid">Mode Android<small>Appui long</small></button>
-    <button id="brot">Rotation<small>Tourner l'écran</small></button>
-    <button id="block">Bloquer le volet<small id="blocks"></small></button>
+    <button id="bandroid">Mode Android<small>Appui long : paramètres</small></button>
+    <button id="brot">Rotation<small>Horizontal / vertical</small></button>
     <button id="bkill">Fermer les applis<small>En arrière-plan</small></button>
     <button id="bupd">Mises à jour<small>Vérifier maintenant</small></button>
     <button id="bset">Paramètres<small>De la tablette</small></button>
@@ -66,12 +65,6 @@ $('bwifi').addEventListener('click',()=>P.wifi());
 $('bbt').addEventListener('click',()=>P.bluetooth());
 $('bhome').addEventListener('click',()=>P.home());
 $('brot').addEventListener('click',()=>P.rotate());
-let lockOn=st.lockEdges===true;
-function drawLock(){$('blocks').textContent=lockOn?'Activé':'Désactivé';$('block').classList.toggle('on',lockOn)}
-$('bset').addEventListener('click',()=>P.settings&&P.settings());
-$('bupd').addEventListener('click',()=>P.checkUpdates&&P.checkUpdates());
-$('bkill').addEventListener('click',()=>{P.killBackground&&P.killBackground();P.close()});
-$('block').addEventListener('click',()=>{lockOn=!lockOn;P.setLockEdges(lockOn);drawLock()});drawLock();
 let lp;const ba=$('bandroid');
 ba.addEventListener('pointerdown',()=>{lp=setTimeout(()=>P.androidMode(),1000)});
 ['pointerup','pointerleave','pointercancel'].forEach(t=>ba.addEventListener(t,()=>clearTimeout(lp)));

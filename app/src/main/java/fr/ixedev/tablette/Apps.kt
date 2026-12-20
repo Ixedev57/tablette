@@ -73,12 +73,7 @@ object Apps {
             .filter { it.activityInfo.packageName != ctx.packageName }
         val pick = list.firstOrNull { it.activityInfo.packageName.contains("launcher3", true) }
             ?: list.firstOrNull { !it.activityInfo.packageName.contains("settings", true) }
-        if (pick != null) {
-            val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                .setComponent(ComponentName(pick.activityInfo.packageName, pick.activityInfo.name))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            try { ctx.startActivity(i); return true } catch (_: Exception) { }
-        }
+        // Launcher3 n'est plus lancé directement : il plantait sur cette tablette
         // Sinon : les réglages Android (on peut y changer l'appli d'accueil)
         return try {
             ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
