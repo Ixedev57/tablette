@@ -56,7 +56,10 @@ async function refresh(){
  $('upd').textContent=new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
  setTimeout(()=>document.querySelectorAll('.flash').forEach(e=>e.classList.remove('flash')),4000);
 }
-refresh();setInterval(refresh,60000);
+let iv=null;
+// Appelé par le lecteur : la colonne ne se met à jour que lorsqu'elle est visible
+window.setActive=on=>{clearInterval(iv);iv=null;if(on){refresh();iv=setInterval(refresh,60000)}};
+setActive(true);
 }
 </script>
 </body>

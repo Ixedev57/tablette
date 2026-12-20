@@ -34,6 +34,9 @@ class PlayerActivity : Activity() {
 
     private fun setSide(open: Boolean) {
         side?.visibility = if (open) View.VISIBLE else View.GONE
+        // Masquée : la page ne tourne plus (pas de requêtes ni de calculs inutiles)
+        if (open) side?.onResume() else side?.onPause()
+        side?.evaluateJavascript("window.setActive && setActive($open)", null)
         scoresBtn?.text = if (open) "Masquer les scores" else "Scores"
         Prefs.of(this).edit().putBoolean("sideOpen", open).apply()
     }
@@ -101,6 +104,8 @@ class PlayerActivity : Activity() {
             "--http-reconnect",
             "--avcodec-skiploopfilter=4",
             "--avcodec-threads=0",
+            "--avcodec-fast",
+            "--avcodec-hurry-up",
             "--no-sub-autodetect-file"
         ))
         libVlc = vlc

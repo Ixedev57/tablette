@@ -31,6 +31,11 @@ class TwitchActivity : Activity() {
         if (hasFocus) Ui.immersive(this)
     }
 
+    override fun onDestroy() {
+        web.destroy()
+        super.onDestroy()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         web.evaluateJavascript("window.goBack ? goBack() : false") { r ->

@@ -27,6 +27,11 @@ class IptvActivity : Activity() {
         if (hasFocus) Ui.immersive(this)
     }
 
+    override fun onDestroy() {
+        web.destroy()
+        super.onDestroy()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         // La page gère le retour (catégorie → liste → quitter) ; elle répond "true" si elle l'a géré
