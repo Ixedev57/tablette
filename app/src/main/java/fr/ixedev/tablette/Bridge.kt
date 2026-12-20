@@ -57,6 +57,23 @@ class Bridge(private val act: Activity, private val web: WebView) {
         return v
     }
 
+    /** Nom du paquet de Launcher3 s'il est encore actif, sinon "". */
+    @JavascriptInterface fun launcher3(): String {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return act.packageManager.queryIntentActivities(home, 0)
+            .map { it.activityInfo.packageName }
+            .firstOrNull { it.contains("launcher3", true) } ?: ""
+    }
+
+    /** Ouvre la page « Infos de l'appli » d'un paquet (Forcer l'arrêt / Désactiver). */
+    @JavascriptInterface fun openAppInfo(pkg: String) {
+        act.runOnUiThread {
+            try {
+                act.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg")))
+            } catch (_: Exception) { }
+        }
+    }
+
     @JavascriptInterface fun version(): Int = Updater.currentVersion(act)
 
     @JavascriptInterface fun hasOverlay(): Boolean = OverlayService.isOn()

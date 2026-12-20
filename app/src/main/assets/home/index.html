@@ -44,6 +44,7 @@ main{flex:1;padding:10px clamp(16px,4vw,56px) 52px;display:grid;grid-template-co
   <div id="clockbox"><div id="clock">--:--</div><div id="date"></div></div>
   <div id="hello">Salut Albert<small>Qu'est-ce qu'on regarde ?</small><button id="upd"></button><span id="ver"></span></div>
 </header>
+<div id="fix" style="display:none;align-items:center;gap:14px;margin:0 clamp(16px,4vw,56px) 10px;padding:12px 16px;border-radius:14px;background:#3a1414;color:#ffb4b4;font-size:15px"><span style="flex:1"><b>Launcher3 plante.</b> Touche le bouton, puis « Forcer l'arrêt » et « Désactiver ». Ton accueil le remplace, tu n'en as pas besoin.</span><button id="bfix" style="min-height:44px;padding:0 18px;border:0;border-radius:12px;background:#ff6b6b;color:#1a0000;font:600 15px system-ui,sans-serif;flex:none">Réparer</button></div>
 <div id="perm"><span><b>Bouton rond désactivé.</b> 1. « Accessibilité » → Tablette → essaie de l'activer (un message « paramètre restreint » peut s'afficher). 2. Si c'est bloqué : « Infos appli » → ⋮ en haut à droite → Autoriser les paramètres restreints, puis refais l'étape 1.</span><button id="bperm">Accessibilité</button><button id="binfo">Infos appli</button></div>
 <main id="tiles"></main>
 <div id="toast"></div>
@@ -83,7 +84,9 @@ function markInstalled(){
  let ok=[];try{ok=JSON.parse(A.installed())}catch(e){}
  box.querySelectorAll('.t').forEach(el=>{const id=tiles[el.dataset.x].id;el.classList.toggle('missing',!['iptv','twitch','reglages'].includes(id)&&!ok.includes(id))});
 }
-function checkPerm(){document.getElementById('perm').classList.toggle('on',!A.hasOverlay())}
+function checkFix(){const p=A.launcher3?A.launcher3():'';const el=document.getElementById('fix');el.style.display=p?'flex':'none';el.dataset.p=p}
+document.getElementById('bfix').addEventListener('click',()=>{const p=document.getElementById('fix').dataset.p;if(p)A.openAppInfo(p)});
+function checkPerm(){checkFix();document.getElementById('perm').classList.toggle('on',!A.hasOverlay())}
 document.getElementById('bperm').addEventListener('click',()=>A.askOverlay());
 document.getElementById('binfo').addEventListener('click',()=>A.appInfo&&A.appInfo());
 // Mise à jour depuis GitHub : vérifiée au démarrage puis toutes les 10 minutes au retour sur l'accueil
