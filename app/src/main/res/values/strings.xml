@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">Affiche le bouton rond par-dessus les applis (Wi-Fi, Bluetooth, luminosité, chaleur, volume, rotation, minuteur) et met la tablette en veille à la fin du minuteur. Ne lit pas le contenu de l\'écran.</string>
+</resources>

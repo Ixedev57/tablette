@@ -1,12 +1,7 @@
 package fr.ixedev.tablette
 
+import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.Service
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -16,7 +11,6 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
-import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
@@ -25,6 +19,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.ImageView
@@ -36,27 +31,35 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Tourne en permanence : bouton rond déplaçable par-dessus toutes les applis,
- * panneau de réglages rapides, filtre d'écran (chaleur / assombrir) et minuteur de veille.
+ * Service d'accessibilité (Android Go bloque « afficher par-dessus les autres applis ») :
+ * bouton rond déplaçable par-dessus toutes les applis, panneau de réglages rapides,
+ * filtre d'écran (chaleur / assombrir) et minuteur de veille.
  */
-class OverlayService : Service() {
+class OverlayService : AccessibilityService() {
     companion object {
         const val ACTION_START = "start"
         const val ACTION_TOGGLE_PANEL = "toggle_panel"
-        private const val CHANNEL = "tablette"
+
+        @Volatile var instance: OverlayService? = null
+
+        fun isOn(): Boolean = instance != null
 
         fun send(ctx: Context, action: String) {
-            if (!Settings.canDrawOverlays(ctx)) return
-            val i = Intent(ctx, OverlayService::class.java).setAction(action)
+            val s = instance ?: return
+            if (action == ACTION_TOGGLE_PANEL) s.handler.post { s.togglePanel() }
+        }
+
+        /** Ouvre les réglages d'accessibilité pour activer le service. */
+        fun ask(ctx: Context) {
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i) else ctx.startService(i)
+                ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: Exception) { }
         }
     }
 
     private lateinit var wm: WindowManager
     private lateinit var audio: AudioManager
-    private val handler = Handler(Looper.getMainLooper())
+    val handler = Handler(Looper.getMainLooper())
     private val prefs by lazy { Prefs.of(this) }
 
     private var bubble: View? = null
@@ -69,18 +72,14 @@ class OverlayService : Service() {
     private val timerDone = Runnable { onTimerEnd() }
 
     private val overlayType: Int
-        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+        get() = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
 
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onCreate() {
-        super.onCreate()
+    override fun onServiceConnected() {
+        super.onServiceConnected()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        instance = this
         try {
-            startInForeground()
             addFilter()
             addBubble()
         } catch (e: Exception) {
@@ -88,31 +87,13 @@ class OverlayService : Service() {
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Android exige startForeground() après chaque startForegroundService()
-        try {
-            startInForeground()
-            if (bubble == null) addBubble()
-            if (intent?.action == ACTION_TOGGLE_PANEL) togglePanel()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Réglages rapides : erreur " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
-        }
-        return START_STICKY
-    }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) { }
 
-    private fun startInForeground() {
-        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Bouton rond", NotificationManager.IMPORTANCE_MIN))
-        }
-        val n = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL)
-                 else @Suppress("DEPRECATION") Notification.Builder(this))
-            .setContentTitle("Tablette")
-            .setContentText("Bouton rond et réglages rapides actifs")
-            .setSmallIcon(R.drawable.ic_launcher)
-            .setOngoing(true)
-            .build()
-        startForeground(1, n)
+    override fun onInterrupt() { }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        cleanup()
+        return super.onUnbind(intent)
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).roundToInt()
@@ -253,21 +234,6 @@ class OverlayService : Service() {
         val ms = (minutes * 60_000).toLong()
         timerEnd = System.currentTimeMillis() + ms
         handler.postDelayed(timerDone, ms)
-        if (!isAdmin()) askAdmin()
-    }
-
-    private fun isAdmin(): Boolean {
-        val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        return dpm.isAdminActive(ComponentName(this, AdminReceiver::class.java))
-    }
-
-    private fun askAdmin() {
-        val i = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(this, AdminReceiver::class.java))
-            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Permet au minuteur d'éteindre l'écran à la fin.")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try { startActivity(i) } catch (_: Exception) { }
-        closePanel()
     }
 
     private fun onTimerEnd() {
@@ -277,14 +243,10 @@ class OverlayService : Service() {
         val t = SystemClock.uptimeMillis()
         audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
         audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
-        // 2. Retour à l'accueil (ferme le lecteur IPTV), puis veille
+        // 2. Retour à l'accueil (ferme le lecteur), puis mise en veille
         Apps.goHome(this)
         handler.postDelayed({
-            if (isAdmin()) {
-                (getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager).lockNow()
-            } else {
-                Toast.makeText(this, "Minuteur terminé (autorise la mise en veille pour éteindre l'écran)", Toast.LENGTH_LONG).show()
-            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
         }, 800)
     }
 
@@ -385,10 +347,17 @@ class OverlayService : Service() {
         try { wm.updateViewLayout(b, lp) } catch (_: Exception) { }
     }
 
-    override fun onDestroy() {
+    private fun cleanup() {
         handler.removeCallbacksAndMessages(null)
         closePanel()
         listOf(bubble, filter).forEach { v -> v?.let { try { wm.removeView(it) } catch (_: Exception) { } } }
+        bubble = null
+        filter = null
+        if (instance === this) instance = null
+    }
+
+    override fun onDestroy() {
+        cleanup()
         super.onDestroy()
     }
 }

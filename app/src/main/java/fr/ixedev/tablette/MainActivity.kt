@@ -11,7 +11,6 @@ import android.widget.Toast
 /** Écran d'accueil : remplace le bureau Android. */
 class MainActivity : Activity() {
     private lateinit var web: WebView
-    private var askedOverlay = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,13 +25,7 @@ class MainActivity : Activity() {
         super.onResume()
         Ui.immersive(this)
         web.evaluateJavascript("window.onAppResume && onAppResume()", null)
-        if (Settings.canDrawOverlays(this)) {
-            OverlayService.send(this, OverlayService.ACTION_START)
-        } else if (!askedOverlay) {
-            askedOverlay = true
-            Toast.makeText(this, "Autorise « Tablette » à s'afficher par-dessus les autres applis, pour le bouton rond", Toast.LENGTH_LONG).show()
-            Apps.askOverlay(this)
-        }
+        // Le bouton rond passe par le service d'accessibilité : un bandeau sur l'accueil invite à l'activer
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

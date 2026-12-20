@@ -25,16 +25,16 @@ class Bridge(private val act: Activity, private val web: WebView) {
     }
 
     @JavascriptInterface fun openPanel() {
-        if (android.provider.Settings.canDrawOverlays(act)) OverlayService.send(act, OverlayService.ACTION_TOGGLE_PANEL)
+        if (OverlayService.isOn()) OverlayService.send(act, OverlayService.ACTION_TOGGLE_PANEL)
         else askOverlay()
     }
 
-    @JavascriptInterface fun hasOverlay(): Boolean = android.provider.Settings.canDrawOverlays(act)
+    @JavascriptInterface fun hasOverlay(): Boolean = OverlayService.isOn()
 
     @JavascriptInterface fun askOverlay() {
         act.runOnUiThread {
-            Toast.makeText(act, "Active « Tablette » dans la liste, puis reviens", Toast.LENGTH_LONG).show()
-            Apps.askOverlay(act)
+            Toast.makeText(act, "Accessibilité → Tablette → active-le, puis reviens", Toast.LENGTH_LONG).show()
+            OverlayService.ask(act)
         }
     }
 
