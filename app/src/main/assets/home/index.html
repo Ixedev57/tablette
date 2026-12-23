@@ -74,7 +74,8 @@ body{background:var(--wall);background-size:cover;background-position:center;col
 .t.big b{font-size:clamp(22px,2.4vw,30px)}
 </style>
 <section id="right">
-  <div id="fix" class="bar"><span><b>Launcher3 plante.</b> Touche Réparer, puis « Forcer l'arrêt » et « Désactiver ».</span><button id="bfix">Réparer</button></div>
+  <div id="fix" class="bar"><span><b>Launcher3 est encore actif</b> (c'est lui qui plante). Touche Réparer pour le couper.</span><button id="bfix">Réparer</button><button id="bfixno">Plus tard</button></div>
+  <div id="dflt" class="bar"><span><b>La tablette n'est pas l'accueil par défaut.</b> Choisis « Tablette ».</span><button id="bdflt">Choisir</button></div>
   <div id="perm" class="bar"><span><b>Bouton rond désactivé.</b> Accessibilité → Tablette → activer. Si c'est bloqué : Infos appli → ⋮ → Autoriser les paramètres restreints.</span><button id="bperm">Accessibilité</button><button id="binfo">Infos appli</button></div>
   <main id="tiles"></main>
 </section>
@@ -114,12 +115,31 @@ body{background:var(--wall);background-size:cover;background-position:center;col
 #walls button{width:56px;height:56px;border-radius:16px;border:2px solid transparent}
 #walls button.on{border-color:#fff}
 #bwall{position:fixed;right:20px;bottom:14px;min-height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--line);background:var(--glass);color:#fff;font:500 13px system-ui,sans-serif;z-index:4}
+#dflt{background:rgba(110,70,0,.75);border:1px solid rgba(255,200,100,.5)}
+#dflt button{background:#ffc04d;color:#2a1a00}
+#guide{position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(10,14,30,.7)}
+#guide .box{max-width:620px;max-height:100%;overflow:auto;background:rgba(24,30,56,.98);border:1px solid var(--line);border-radius:24px;padding:22px 24px}
+#guide h2{margin:0 0 10px;font-size:22px}
+#guide ol{padding-left:22px;margin:0 0 12px;line-height:1.6}
+#guide code{display:block;margin:6px 0;padding:10px 12px;border-radius:10px;background:#0b0f1e;font:16px ui-monospace,monospace;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+#guide button{min-height:48px;padding:0 22px;border-radius:24px;border:0;background:#4f8cff;color:#fff;font:600 16px system-ui,sans-serif}
 #toast{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);background:rgba(20,24,40,.9);padding:12px 18px;border-radius:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 #toast.on{opacity:1}
 @media(orientation:portrait){body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);overflow:auto}#sport{max-height:34vh}#tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.t.big{grid-column:span 2}.t.wide{grid-column:span 2}}
 </style>
 <button id="bwall">Fond d'écran</button>
 <div id="walls"></div>
+<div id="guide"><div class="box">
+  <h2>Couper Launcher3 (une seule fois)</h2>
+  <p>La tablette ne m'autorise pas à le faire toute seule. Avec le clavier du PC :</p>
+  <ol>
+   <li>Appuie sur <b>Alt + F1</b> : un écran noir avec du texte apparaît.</li>
+   <li>Tape cette ligne, puis <b>Entrée</b> :<code id="gcmd"></code></li>
+   <li>Appuie sur <b>Alt + F7</b> pour revenir ici.</li>
+  </ol>
+  <p style="color:#9aa3b2;font-size:14px">Pour remettre Launcher3 un jour, même chose avec : <code id="gundo"></code></p>
+  <button id="gclose">J'ai compris</button>
+</div></div>
 <div id="toast"></div>
 
 <script>
@@ -227,8 +247,24 @@ $('tlist').addEventListener('click',e=>{
 $('tclose').addEventListener('click',()=>{$('teams').classList.remove('on');startSport()});
 
 // ----- Bandeaux d'aide, mises à jour -----
-function checkFix(){const p=A.launcher3?A.launcher3():'';$('fix').classList.toggle('on',!!p);$('fix').dataset.p=p}
-$('bfix').addEventListener('click',()=>{const p=$('fix').dataset.p;if(p)A.openAppInfo(p)});
+let lInfo={pkgs:[],isDefault:true};
+function checkFix(){
+ try{lInfo=JSON.parse(A.launcherInfo())}catch(e){}
+ const later=A.get('fixLater')===lInfo.pkgs.join(',');
+ $('fix').classList.toggle('on',lInfo.pkgs.length>0&&!later);
+ $('dflt').classList.toggle('on',lInfo.pkgs.length===0&&!lInfo.isDefault);
+}
+$('bfix').addEventListener('click',()=>{say('Réparation…');A.fixLauncher('onFix')});
+$('bfixno').addEventListener('click',()=>{A.set('fixLater',lInfo.pkgs.join(','));checkFix()});
+$('bdflt').addEventListener('click',()=>A.openHomeSettings());
+$('gclose').addEventListener('click',()=>{$('guide').style.display='none';checkFix()});
+window.onFix=r=>{
+ if(r==='OK'){say('Launcher3 est coupé');checkFix();return}
+ const p=lInfo.pkgs[0]||'com.android.launcher3';
+ $('gcmd').textContent='pm disable-user --user 0 '+p;
+ $('gundo').textContent='pm enable '+p;
+ $('guide').style.display='flex';
+};
 function checkPerm(){checkFix();$('perm').classList.toggle('on',!A.hasOverlay())}
 $('bperm').addEventListener('click',()=>A.askOverlay());
 $('binfo').addEventListener('click',()=>A.appInfo&&A.appInfo());
@@ -254,10 +290,11 @@ cb.addEventListener('contextmenu',e=>e.preventDefault());
 // ----- Horloge -----
 const ck=$('clock'),dt=$('date');
 function tick(){const d=new Date();ck.textContent=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});dt.textContent=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}
-tick();setInterval(tick,5000);
+let tickIv=null;tick();tickIv=setInterval(tick,5000);
 
 markInstalled();checkPerm();checkUpd();startSport();
-window.onAppResume=()=>{markInstalled();checkPerm();checkUpd(A.consumeForceCheck&&A.consumeForceCheck());startSport()};
+window.onAppPause=()=>{clearInterval(sportIv);sportIv=null;clearInterval(tickIv);tickIv=null};
+window.onAppResume=()=>{clearInterval(tickIv);tick();tickIv=setInterval(tick,5000);markInstalled();checkPerm();checkUpd(A.consumeForceCheck&&A.consumeForceCheck());startSport()};
 }
 </script>
 

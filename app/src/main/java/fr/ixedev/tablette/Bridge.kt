@@ -65,6 +65,29 @@ class Bridge(private val act: Activity, private val web: WebView) {
             .firstOrNull { it.contains("launcher3", true) } ?: ""
     }
 
+    /** État de l'accueil : {"pkgs":["com.android.launcher3"],"isDefault":true} */
+    @JavascriptInterface fun launcherInfo(): String =
+        JSONObject().put("pkgs", org.json.JSONArray(Apps.otherLaunchers(act)))
+            .put("isDefault", Apps.isDefaultHome(act)).toString()
+
+    /** Désactive Launcher3 (droits root nécessaires). Rappelle callback("OK") ou callback("NOSU"). */
+    @JavascriptInterface fun fixLauncher(callback: String) {
+        thread {
+            val pkgs = Apps.otherLaunchers(act)
+            val cmd = (pkgs.map { "pm disable-user --user 0 $it" } +
+                "cmd package set-home-activity ${act.packageName}/.MainActivity").joinToString("; ")
+            val ok = Apps.su(cmd) && Apps.otherLaunchers(act).isEmpty()
+            act.runOnUiThread { web.evaluateJavascript("$callback(${JSONObject.quote(if (ok) "OK" else "NOSU")})", null) }
+        }
+    }
+
+    @JavascriptInterface fun openHomeSettings() {
+        act.runOnUiThread {
+            try { act.startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS)) }
+            catch (_: Exception) { act.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+        }
+    }
+
     /** Ouvre la page « Infos de l'appli » d'un paquet (Forcer l'arrêt / Désactiver). */
     @JavascriptInterface fun openAppInfo(pkg: String) {
         act.runOnUiThread {

@@ -23,7 +23,14 @@ class TwitchActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Ui.immersive(this)
+        web.onResume()
         web.evaluateJavascript("window.onAppResume && onAppResume()", null)
+    }
+
+    override fun onPause() {
+        web.evaluateJavascript("window.onAppPause && onAppPause()", null)
+        web.onPause()
+        super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

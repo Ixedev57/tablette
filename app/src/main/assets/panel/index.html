@@ -8,8 +8,14 @@
 :root{--ink:#f2f4f7;--mute:#9aa3b2;--acc:#4f8cff}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:transparent;font:16px/1.5 Inter,system-ui,sans-serif;color:var(--ink);user-select:none;-webkit-user-select:none;overflow:hidden}
-#back{position:fixed;inset:0;background:rgba(0,0,0,.45);animation:fade .2s}
-#panel{position:fixed;right:0;top:0;bottom:0;width:min(420px,92vw);background:rgba(24,30,56,.97);border-left:1px solid rgba(255,255,255,.25);border-radius:24px 0 0 24px;padding:18px 18px 26px;box-shadow:-10px 0 40px rgba(0,0,0,.45);overflow:auto;animation:in .22s ease;touch-action:pan-y}
+#back{position:fixed;inset:0;background:rgba(0,0,0,.45)}
+.anim#back{animation:fade .2s}
+#panel{position:fixed;right:0;top:0;bottom:0;width:min(420px,92vw);background:rgba(24,30,56,.97);border-left:1px solid rgba(255,255,255,.25);border-radius:24px 0 0 24px;padding:18px 18px 26px;box-shadow:-10px 0 40px rgba(0,0,0,.45);overflow:auto;touch-action:pan-y}
+.anim#panel{animation:in .22s ease}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.mode button{min-height:56px;border-radius:16px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:var(--ink);font:600 16px Inter,system-ui,sans-serif}
+.mode button.on{background:#ffd45c;color:#281c00}
+.mode button#bnight.on{background:#33478f;color:#fff}
 @keyframes in{from{transform:translateX(100%)}to{transform:none}}
 @keyframes fade{from{opacity:0}}
 .pull{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
@@ -47,6 +53,7 @@ h3{margin:16px 0 8px;font:600 14px Inter,system-ui,sans-serif;color:var(--mute)}
     <button id="bset">Paramètres<small>De la tablette</small></button>
   </div>
   <h3>Écran et son</h3>
+  <div class="mode"><button id="bday">☀ Mode jour</button><button id="bnight">☾ Mode nuit</button></div>
   <div class="sl"><label for="rbri">Luminosité</label><input id="rbri" type="range" min="1" max="100"><output id="obri"></output></div>
   <div class="sl"><label for="rwarm">Chaleur</label><input id="rwarm" type="range" min="0" max="100"><output id="owarm"></output></div>
   <div class="sl"><label for="rdim">Assombrir</label><input id="rdim" type="range" min="0" max="80"><output id="odim"></output></div>
@@ -57,7 +64,7 @@ h3{margin:16px 0 8px;font:600 14px Inter,system-ui,sans-serif;color:var(--mute)}
 </section>
 <script>
 {
-const P = window.P || {state:()=>JSON.stringify({bri:80,warm:0,dim:0,vol:60,timerEnd:0}),close(){},home(){},androidMode(){},wifi(){},bluetooth(){},rotate(){},setLockEdges(){},killBackground(){},checkUpdates(){},settings(){},setBri(){},setWarm(){},setDim(){},setVol(){},timer(){}};
+const P = window.P || {mode:()=>'',setMode(){},state:()=>JSON.stringify({bri:80,warm:0,dim:0,vol:60,timerEnd:0}),close(){},home(){},androidMode(){},wifi(){},bluetooth(){},rotate(){},setLockEdges(){},killBackground(){},checkUpdates(){},settings(){},setBri(){},setWarm(){},setDim(){},setVol(){},timer(){}};
 const $=i=>document.getElementById(i);
 let st={};try{st=JSON.parse(P.state())}catch(e){}
 
@@ -77,8 +84,11 @@ ba.addEventListener('pointerdown',()=>{lp=setTimeout(()=>P.androidMode(),1000)})
 
 // Curseurs : appliqués en direct, envoyés au plus toutes les 80 ms
 const sliders=[['rbri','obri','bri','setBri'],['rwarm','owarm','warm','setWarm'],['rdim','odim','dim','setDim'],['rvol','ovol','vol','setVol']];
+function fill(){sliders.forEach(([r,o,k])=>{$(r).value=st[k]??0;$(o).textContent=$(r).value+' %'});const m=P.mode();$('bday').classList.toggle('on',m==='jour');$('bnight').classList.toggle('on',m==='nuit')}
+$('bday').addEventListener('click',()=>{P.setMode(false)});
+$('bnight').addEventListener('click',()=>{P.setMode(true)});
 sliders.forEach(([r,o,k,fn])=>{
- const el=$(r);el.value=st[k]??0;$(o).textContent=el.value+' %';let t=0;
+ const el=$(r);let t=0;
  el.addEventListener('input',()=>{$(o).textContent=el.value+' %';const now=Date.now();if(now-t>80){t=now;P[fn](+el.value)}});
  el.addEventListener('change',()=>P[fn](+el.value));
 });
@@ -94,7 +104,17 @@ function left(){
 }
 $('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
  if(i<0){end=0;sel=-1;P.timer(0)}else{sel=i;end=Date.now()+opts[i][0]*60000;P.timer(opts[i][0])}draw();left()});
-draw();left();setInterval(left,1000);
+let iv=null;
+// Le menu reste en mémoire : à chaque ouverture on relit l'état et on rejoue l'animation
+window.onShow=()=>{
+ try{st=JSON.parse(P.state())}catch(e){}
+ end=st.timerEnd||0;if(!end)sel=-1;
+ fill();draw();left();clearInterval(iv);iv=setInterval(left,1000);
+ ['back','panel'].forEach(i=>{const el=$(i);el.classList.remove('anim');void el.offsetWidth;el.classList.add('anim')});
+ $('panel').scrollTop=0;
+};
+window.onHide=()=>{clearInterval(iv);iv=null};
+onShow();
 }
 </script>
 </body>

@@ -80,6 +80,27 @@ object Apps {
         } catch (_: Exception) { false }
     }
 
+    /** Accueils installés autres que le nôtre (Launcher3…), sauf l'accueil de secours des Paramètres. */
+    fun otherLaunchers(ctx: Context): List<String> {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return ctx.packageManager.queryIntentActivities(home, PackageManager.MATCH_ALL)
+            .map { it.activityInfo.packageName }
+            .filter { it != ctx.packageName && !it.contains("settings", true) }
+            .distinct()
+    }
+
+    fun isDefaultHome(ctx: Context): Boolean {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return ctx.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName == ctx.packageName
+    }
+
+    /** Lance une commande avec les droits root (si Bliss OS les donne). Renvoie true si elle a réussi. */
+    fun su(cmd: String): Boolean = try {
+        val p = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+        if (!p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) { p.destroy(); false } else p.exitValue() == 0
+    } catch (_: Exception) { false }
+
     /** Ouvre l'écran d'autorisation « afficher par-dessus les autres applis ». */
     fun askOverlay(ctx: Context) {
         val uri = android.net.Uri.parse("package:" + ctx.packageName)

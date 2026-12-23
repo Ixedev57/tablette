@@ -65,7 +65,10 @@ object Ui {
         s.textZoom = 100
         web.webViewClient = WebViewClient()
         web.webChromeClient = WebChromeClient()
-        WebView.setWebContentsDebuggingEnabled(true)
+        web.isVerticalScrollBarEnabled = false
+        web.isHorizontalScrollBarEnabled = false
+        // Une page cachée (appli en arrière-plan) prend moins de processeur
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
     }
 
     /** Plein écran : masque la barre d'état et la barre de navigation d'Android. */

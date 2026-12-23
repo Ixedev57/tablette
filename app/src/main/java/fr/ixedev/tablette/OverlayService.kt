@@ -2,8 +2,10 @@ package fr.ixedev.tablette
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -23,6 +25,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
 import kotlin.math.abs
@@ -65,6 +69,22 @@ class OverlayService : AccessibilityService() {
     private var bubble: View? = null
     private var bubbleLp: WindowManager.LayoutParams? = null
     private var panel: WebView? = null
+    /** Le menu est créé une seule fois puis gardé : il s'ouvre ensuite tout de suite. */
+    private var panelWeb: WebView? = null
+    private var dayNight: View? = null
+    private var screenOffAt = 0L
+    private val screenRx = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> screenOffAt = SystemClock.elapsedRealtime()
+                Intent.ACTION_SCREEN_ON -> {
+                    // Écran éteint depuis plus d'une heure : on redemande jour ou nuit
+                    if (screenOffAt > 0 && SystemClock.elapsedRealtime() - screenOffAt >= 60 * 60_000L) showDayNight()
+                    screenOffAt = 0
+                }
+            }
+        }
+    }
     private var filter: View? = null
     private var filterLp: WindowManager.LayoutParams? = null
 
@@ -85,6 +105,15 @@ class OverlayService : AccessibilityService() {
             addEdge()
             addRightEdge()
             refreshBubble()
+            registerReceiver(screenRx, IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON)
+            })
+            // Nouveau démarrage de la tablette : choix jour / nuit
+            val boot = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)
+            if (boot != prefs.getInt("dnBoot", -2)) {
+                prefs.edit().putInt("dnBoot", boot).apply()
+                handler.postDelayed({ showDayNight() }, 1200)
+            }
         } catch (e: Exception) {
             Toast.makeText(this, "Bouton rond : erreur " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
         }
@@ -330,18 +359,22 @@ class OverlayService : AccessibilityService() {
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     private fun togglePanel() {
         if (panel != null) { closePanel(); return }
-        val web = WebView(this)
-        Ui.setupWebView(web)
-        web.setBackgroundColor(Color.TRANSPARENT)
-        web.addJavascriptInterface(PanelBridge(), "P")
+        val web = panelWeb ?: WebView(this).also {
+            Ui.setupWebView(it)
+            it.setBackgroundColor(Color.TRANSPARENT)
+            it.addJavascriptInterface(PanelBridge(), "P")
+            it.loadUrl("file:///android_asset/panel/index.html")
+            panelWeb = it
+        }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         )
         lp.gravity = Gravity.TOP or Gravity.START
-        web.loadUrl("file:///android_asset/panel/index.html")
-        wm.addView(web, lp)
+        try { wm.addView(web, lp) } catch (_: Exception) { return }
+        web.onResume()
+        web.evaluateJavascript("window.onShow && onShow()", null)
         panel = web
         refreshBubble()
         handler.removeCallbacks(hideAgain)
@@ -351,8 +384,9 @@ class OverlayService : AccessibilityService() {
 
     private fun closePanel() {
         panel?.let {
+            it.evaluateJavascript("window.onHide && onHide()", null)
+            it.onPause()
             try { wm.removeView(it) } catch (_: Exception) { }
-            it.destroy()
         }
         panel = null
         if (!onHome) {
@@ -402,6 +436,79 @@ class OverlayService : AccessibilityService() {
             lp.alpha = min(a, 0.8f)
         }
         if (v.isAttachedToWindow) wm.updateViewLayout(v, lp)
+    }
+
+    // ---------- Jour / nuit ----------
+
+    /** Applique le mode : jour = luminosité à fond ; nuit = écran sombre et un peu chaud. */
+    fun applyMode(night: Boolean) {
+        prefs.edit().putString("mode", if (night) "nuit" else "jour")
+            .putInt("warm", if (night) 45 else 0)
+            .putInt("dim", if (night) 25 else 0).apply()
+        if (Settings.System.canWrite(this)) {
+            try {
+                Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+                Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, if (night) 20 else 255)
+            } catch (_: Exception) { }
+        } else if (night) {
+            // Sans l'autorisation de changer la luminosité, on assombrit davantage avec le filtre
+            prefs.edit().putInt("dim", 55).apply()
+        }
+        applyFilter()
+        panel?.evaluateJavascript("window.onShow && onShow()", null)
+    }
+
+    private fun showDayNight() {
+        if (dayNight != null) return
+        val sw = resources.displayMetrics.widthPixels
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.argb(240, 8, 10, 20))
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+        }
+        root.addView(TextView(this).apply {
+            text = "Il fait jour ou nuit ?"
+            textSize = 30f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(28) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        fun card(icon: String, title: String, sub: String, bg: Int, fg: Int, night: Boolean): View {
+            val c = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(28).toFloat(); setColor(bg)
+                    setStroke(dp(1), Color.argb(70, 255, 255, 255))
+                }
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                isClickable = true
+                setOnClickListener { closeDayNight(); applyMode(night) }
+            }
+            c.addView(TextView(this).apply { text = icon; textSize = 64f; setTextColor(fg); gravity = Gravity.CENTER })
+            c.addView(TextView(this).apply { text = title; textSize = 26f; setTextColor(fg); gravity = Gravity.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD })
+            c.addView(TextView(this).apply { text = sub; textSize = 16f; setTextColor(fg); alpha = 0.8f; gravity = Gravity.CENTER })
+            return c
+        }
+        val w = min(dp(340), (sw - dp(96)) / 2)
+        row.addView(card("☀", "Mode jour", "Luminosité à fond", Color.rgb(255, 212, 92), Color.rgb(40, 28, 0), false),
+            LinearLayout.LayoutParams(w, dp(260)).apply { marginEnd = dp(12) })
+        row.addView(card("☾", "Mode nuit", "Écran sombre, pas d'éblouissement", Color.rgb(30, 42, 85), Color.WHITE, true),
+            LinearLayout.LayoutParams(w, dp(260)).apply { marginStart = dp(12) })
+        root.addView(row)
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.OPAQUE
+        )
+        try { wm.addView(root, lp); dayNight = root } catch (_: Exception) { }
+    }
+
+    private fun closeDayNight() {
+        dayNight?.let { try { wm.removeView(it) } catch (_: Exception) { } }
+        dayNight = null
     }
 
     // ---------- Minuteur de veille ----------
@@ -486,6 +593,9 @@ class OverlayService : AccessibilityService() {
             Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, (v.coerceIn(1, 100) * 255 / 100))
         }.let { }
 
+        @JavascriptInterface fun mode(): String = prefs.getString("mode", "") ?: ""
+        @JavascriptInterface fun setMode(night: Boolean) = handler.post { applyMode(night) }.let { }
+
         @JavascriptInterface fun setWarm(v: Int) = handler.post {
             prefs.edit().putInt("warm", v.coerceIn(0, 100)).apply(); applyFilter()
         }.let { }
@@ -557,7 +667,11 @@ class OverlayService : AccessibilityService() {
 
     private fun cleanup() {
         handler.removeCallbacksAndMessages(null)
+        try { unregisterReceiver(screenRx) } catch (_: Exception) { }
         closePanel()
+        closeDayNight()
+        panelWeb?.destroy()
+        panelWeb = null
         listOf(bubble, filter, edge, rightEdge, blockTop, blockBottom).forEach { v -> v?.let { try { wm.removeView(it) } catch (_: Exception) { } } }
         bubble = null
         filter = null
