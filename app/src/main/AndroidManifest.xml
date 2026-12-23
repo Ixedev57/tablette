@@ -59,6 +59,11 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
 
         <activity
+            android:name=".TwitchLoginActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
+        <activity
             android:name=".TwitchActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustPan|stateHidden"

@@ -143,6 +143,19 @@ class Bridge(private val act: Activity, private val web: WebView) {
         act.startActivity(Intent(act, PlayerActivity::class.java).putExtra("url", url).putExtra("title", title))
     }
 
+    /** Connexion / déconnexion du compte Twitch. */
+    @JavascriptInterface fun twitchLogin() {
+        act.startActivity(Intent(act, TwitchLoginActivity::class.java))
+    }
+
+    @JavascriptInterface fun twitchLogout() {
+        prefs.edit().remove("twAuth").remove("twUser").apply()
+        act.runOnUiThread {
+            android.webkit.CookieManager.getInstance().removeAllCookies(null)
+            android.webkit.CookieManager.getInstance().flush()
+        }
+    }
+
     @JavascriptInterface fun close() {
         act.runOnUiThread { act.finish() }
     }
