@@ -42,11 +42,14 @@ window.Scores = (function () {
     let away = cs.find(c => c.homeAway === 'away') || cs[1] || {};
     if (league.sport === 'tennis') { home = cs[0] || {}; away = cs[1] || {}; }
     const sets = c => (c.linescores || []).map(l => l.value != null ? Math.round(l.value) : '').join(' ');
+    const idOf = c => String((c.team && c.team.id) || (c.athlete && c.athlete.id) || c.id || '');
+    const logoOf = c => (c.team && (c.team.logo || (c.team.logos && c.team.logos[0] && c.team.logos[0].href))) || (c.athlete && c.athlete.flag && c.athlete.flag.href) || '';
     const state = st.state || 'pre';
     return {
       id: league.id + ':' + (comp.id || ev.id),
       league: league.id, leagueName: league.name, sport: league.sport,
       home: nameOf(home), away: nameOf(away),
+      hid: idOf(home), aid: idOf(away), hlogo: logoOf(home), alogo: logoOf(away),
       hs: league.sport === 'tennis' ? sets(home) : (home.score ?? ''),
       as: league.sport === 'tennis' ? sets(away) : (away.score ?? ''),
       state,
@@ -55,7 +58,7 @@ window.Scores = (function () {
     };
   }
 
-  async function load(leagueId, date) {
+  async function load(leagueId, date, allDays) {
     const l = byId[leagueId];
     const url = `https://site.api.espn.com/apis/site/v2/sports/${l.sport}/${l.id}/scoreboard` + (date ? `?dates=${date}` : '');
     const j = JSON.parse(await get(url));
@@ -68,7 +71,7 @@ window.Scores = (function () {
       }
     }
     // Tennis : on ne garde que les matchs du jour (le flux couvre tout le tournoi)
-    if (l.sport === 'tennis') {
+    if (l.sport === 'tennis' && !allDays) {
       const today = dayKey(Date.now());
       return out.filter(m => m.state === 'in' || dayKey(m.date) === today);
     }
@@ -79,5 +82,56 @@ window.Scores = (function () {
   function followed() { try { return JSON.parse(A.get('follow') || '{}'); } catch (e) { return {}; } }
   function setFollowed(f) { A.set('follow', JSON.stringify(f)); }
 
-  return {LEAGUES, byId, load, followed, setFollowed};
+  // ----- Équipes et joueurs suivis -----
+  function myTeams() { try { return JSON.parse(A.get('teams') || '[]'); } catch (e) { return []; } }
+  function setMyTeams(t) { A.set('teams', JSON.stringify(t)); }
+
+  // Liste des équipes (ou des joueurs classés pour le tennis) d'une compétition
+  async function teams(leagueId) {
+    const l = byId[leagueId];
+    if (l.sport === 'tennis') {
+      const j = JSON.parse(await get(`https://site.api.espn.com/apis/site/v2/sports/tennis/${l.id}/rankings`));
+      const r = (j.rankings && j.rankings[0] && j.rankings[0].ranks) || [];
+      return r.map(x => {
+        const a = x.athlete || {};
+        return {id: String(a.id || ''), name: a.displayName || a.shortName || '?', logo: (a.flag && a.flag.href) || (a.headshot && a.headshot.href) || '', sub: 'N° ' + (x.current || '')};
+      }).filter(t => t.id);
+    }
+    const j = JSON.parse(await get(`https://site.api.espn.com/apis/site/v2/sports/${l.sport}/${l.id}/teams`));
+    const list = (((j.sports || [])[0] || {}).leagues || [])[0];
+    return ((list && list.teams) || []).map(x => {
+      const t = x.team || {};
+      return {id: String(t.id || ''), name: t.displayName || t.shortDisplayName || '?', logo: (t.logos && t.logos[0] && t.logos[0].href) || '', sub: ''};
+    }).filter(t => t.id).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  }
+
+  // Matchs (direct, à venir sur 5 jours, terminés aujourd'hui) des équipes et joueurs suivis
+  async function forMyTeams() {
+    const mine = myTeams();
+    if (!mine.length) return [];
+    const now = new Date(), end = new Date(Date.now() + 5 * 86400e3);
+    const range = dayKey(now) + '-' + dayKey(end);
+    const leagues = [...new Set(mine.map(t => t.league))];
+    const res = await Promise.all(leagues.map(id =>
+      load(id, byId[id] && byId[id].sport === 'tennis' ? '' : range, true).catch(() => [])));
+    const want = new Set(mine.map(t => t.league + ':' + t.id));
+    const today = dayKey(now);
+    const out = res.flat().filter(m => (want.has(m.league + ':' + m.hid) || want.has(m.league + ':' + m.aid)) &&
+      (m.state !== 'post' || dayKey(m.date) === today));
+    const seen = new Set();
+    const order = {in: 0, pre: 1, post: 2};
+    return out.filter(m => !seen.has(m.id) && seen.add(m.id))
+      .sort((a, b) => (order[a.state] - order[b.state]) || (new Date(a.date) - new Date(b.date)));
+  }
+
+  // « 21:00 », « Demain 21:00 », « ven. 20:45 »
+  function when(d) {
+    const x = new Date(d); if (isNaN(x)) return '';
+    const t = hm(d), k = dayKey(x), now = new Date();
+    if (k === dayKey(now)) return t;
+    if (k === dayKey(Date.now() + 86400e3)) return 'Demain ' + t;
+    return x.toLocaleDateString('fr-FR', {weekday: 'short'}) + ' ' + t;
+  }
+
+  return {LEAGUES, byId, load, followed, setFollowed, myTeams, setMyTeams, teams, forMyTeams, when};
 })();

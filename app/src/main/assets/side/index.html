@@ -37,10 +37,15 @@ let prev={};
 async function refresh(){
  const follow=Scores.followed();
  const ids=Object.keys(follow);
- if(!ids.length){$('list').innerHTML='<div id="empty">Aucun match suivi. Dans Mon IPTV → Scores, touche ☆ à côté des matchs à suivre.</div>';return}
+ const hasTeams=Scores.myTeams().length>0;
+ if(!ids.length&&!hasTeams){$('list').innerHTML='<div id="empty">Rien à suivre. Sur l\'accueil, touche « Mes équipes » pour choisir tes équipes et joueurs.</div>';return}
  const leagues=[...new Set(ids.map(k=>follow[k].league))];
  const res=await Promise.all(leagues.map(l=>Scores.load(l).catch(()=>null)));
- const ms=res.filter(Boolean).flat().filter(m=>follow[m.id]);
+ const today=new Date().toDateString();
+ // Matchs suivis un par un + matchs du jour de mes équipes et joueurs
+ const fromTeams=hasTeams?(await Scores.forMyTeams().catch(()=>[])).filter(m=>m.state==='in'||new Date(m.date).toDateString()===today):[];
+ const seen=new Set();
+ const ms=res.filter(Boolean).flat().filter(m=>follow[m.id]).concat(fromTeams).filter(m=>!seen.has(m.id)&&seen.add(m.id));
  // Annonce les buts / points marqués depuis la dernière mise à jour
  const flash=new Set();
  for(const m of ms){const p=prev[m.id];const now=m.hs+'-'+m.as;if(p!==undefined&&p!==now&&m.state==='in'){flash.add(m.id);if(m.sport!=='tennis')Android.toast(`${m.sport==='soccer'?'BUT ! ':''}${m.home} ${m.hs}-${m.as} ${m.away} (${m.detail})`)}prev[m.id]=now}
