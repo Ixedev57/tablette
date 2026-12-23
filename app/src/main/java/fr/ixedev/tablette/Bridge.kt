@@ -126,6 +126,19 @@ class Bridge(private val act: Activity, private val web: WebView) {
         }
     }
 
+    /** Lecture avec plusieurs qualités au choix (Twitch) : qualities = [{"label":"720p30","url":"…"}]. */
+    @JavascriptInterface fun playLive(title: String, qualities: String, index: Int) {
+        val arr = org.json.JSONArray(qualities)
+        if (arr.length() == 0) return
+        val i = index.coerceIn(0, arr.length() - 1)
+        act.startActivity(Intent(act, PlayerActivity::class.java)
+            .putExtra("url", arr.getJSONObject(i).getString("url"))
+            .putExtra("title", title)
+            .putExtra("qualities", qualities)
+            .putExtra("qi", i)
+            .putExtra("live", true))
+    }
+
     @JavascriptInterface fun play(url: String, title: String) {
         act.startActivity(Intent(act, PlayerActivity::class.java).putExtra("url", url).putExtra("title", title))
     }
