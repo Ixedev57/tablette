@@ -82,8 +82,8 @@ class OverlayService : AccessibilityService() {
         resetRotation()
         try {
             addFilter()
-            addBubble()
             addEdge()
+            addRightEdge()
             refreshBubble()
         } catch (e: Exception) {
             Toast.makeText(this, "Bouton rond : erreur " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
@@ -125,8 +125,7 @@ class OverlayService : AccessibilityService() {
 
     /** Bouton rond : visible sur l'accueil ; dans une appli, seulement après un appui de 2 s sur le bord gauche. */
     private fun refreshBubble() {
-        val show = onHome || revealed || panel != null
-        bubble?.visibility = if (show) View.VISIBLE else View.GONE
+        rightEdge?.visibility = if (panel != null) View.GONE else View.VISIBLE
         edge?.visibility = if (onHome || androidMode) View.GONE else View.VISIBLE
         removeBlockers()
     }
@@ -169,17 +168,49 @@ class OverlayService : AccessibilityService() {
         blockTop = strip(sysDimen("status_bar_height", 28) + dp(4), Gravity.TOP or Gravity.START)
     }
 
+    /** Appui long de 2 s sur le bord gauche : ouvre aussi le menu. */
     private fun reveal() {
-        revealed = true
-        refreshBubble()
-        bubble?.let { b ->
-            b.alpha = 1f
-            b.animate().scaleX(1.3f).scaleY(1.3f).setDuration(150).withEndAction {
-                b.animate().scaleX(1f).scaleY(1f).setDuration(150).withEndAction { b.alpha = 0.3f }.start()
-            }.start()
+        if (panel == null) togglePanel()
+    }
+
+    // ---------- Bord droit : glisser vers la gauche = menu de réglages (partout, même dans les applis) ----------
+
+    private var rightEdge: View? = null
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun addRightEdge() {
+        val v = android.widget.FrameLayout(this)
+        val line = View(this)
+        line.setBackgroundColor(Color.argb(45, 255, 255, 255))
+        val llp = android.widget.FrameLayout.LayoutParams(dp(3), android.widget.FrameLayout.LayoutParams.MATCH_PARENT)
+        llp.gravity = Gravity.END
+        v.addView(line, llp)
+        val m = resources.displayMetrics
+        val lp = WindowManager.LayoutParams(
+            dp(18), (m.heightPixels * 0.6f).toInt(), overlayType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        var x0 = 0f; var y0 = 0f; var done = false
+        v.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    x0 = e.rawX; y0 = e.rawY; done = false
+                    line.setBackgroundColor(Color.argb(140, 255, 255, 255))
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = x0 - e.rawX; val dy = abs(e.rawY - y0)
+                    if (!done && dx > dp(50) && dy < dx) { done = true; if (panel == null) togglePanel() }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    line.setBackgroundColor(Color.argb(45, 255, 255, 255))
+                }
+            }
+            true
         }
-        handler.removeCallbacks(hideAgain)
-        handler.postDelayed(hideAgain, 8000)
+        wm.addView(v, lp)
+        rightEdge = v
     }
 
     // ---------- Bord gauche : glisser vers la droite = accueil, appui 2 s = bouton rond ----------
@@ -312,6 +343,7 @@ class OverlayService : AccessibilityService() {
         web.loadUrl("file:///android_asset/panel/index.html")
         wm.addView(web, lp)
         panel = web
+        refreshBubble()
         handler.removeCallbacks(hideAgain)
         // Le bouton rond reste au-dessus du panneau
         bubble?.let { b -> bubbleLp?.let { wm.removeView(b); wm.addView(b, it) } }
@@ -526,10 +558,11 @@ class OverlayService : AccessibilityService() {
     private fun cleanup() {
         handler.removeCallbacksAndMessages(null)
         closePanel()
-        listOf(bubble, filter, edge, blockTop, blockBottom).forEach { v -> v?.let { try { wm.removeView(it) } catch (_: Exception) { } } }
+        listOf(bubble, filter, edge, rightEdge, blockTop, blockBottom).forEach { v -> v?.let { try { wm.removeView(it) } catch (_: Exception) { } } }
         bubble = null
         filter = null
         edge = null
+        rightEdge = null
         blockTop = null
         blockBottom = null
         if (instance === this) instance = null
