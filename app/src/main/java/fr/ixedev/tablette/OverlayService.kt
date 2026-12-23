@@ -187,7 +187,7 @@ class OverlayService : AccessibilityService() {
         v.addView(line, llp)
         val m = resources.displayMetrics
         val lp = WindowManager.LayoutParams(
-            dp(18), (m.heightPixels * 0.6f).toInt(), overlayType,
+            dp(28), (m.heightPixels * 0.8f).toInt(), overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         )
@@ -219,14 +219,14 @@ class OverlayService : AccessibilityService() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun addEdge() {
-        val w = dp(18)
+        val w = dp(28)
         val v = android.widget.FrameLayout(this)
         val line = View(this)
         line.setBackgroundColor(Color.argb(45, 255, 255, 255))
         v.addView(line, android.widget.FrameLayout.LayoutParams(dp(3), android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
         val m = resources.displayMetrics
         val lp = WindowManager.LayoutParams(
-            w, (m.heightPixels * 0.6f).toInt(), overlayType,
+            w, (m.heightPixels * 0.8f).toInt(), overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         )

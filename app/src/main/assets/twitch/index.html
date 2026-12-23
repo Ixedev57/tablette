@@ -53,6 +53,7 @@ button,input,select{font:inherit;color:inherit}
   <section id="list"><div id="status">Chargement…</div></section>
 </div>
 <div id="toast"></div>
+<script>window.SWIPE_HOME=true;</script>
 <script>
 {
 const A = window.Android || {get:k=>localStorage.getItem(k)||'',set:(k,v)=>localStorage.setItem(k,v),httpGet(u,cb){fetch(u).then(r=>r.text()).then(t=>window[cb](t)).catch(e=>window[cb]('ERR:'+e.message))},httpPost(u,b,h,cb){fetch(u,{method:'POST',body:b,headers:JSON.parse(h)}).then(r=>r.text()).then(t=>window[cb](t)).catch(e=>window[cb]('ERR:'+e.message))},play(u,t){alert('Lecture : '+t)},close(){}};
@@ -151,6 +152,21 @@ window.goBack=()=>false;
 window.onAppResume=()=>{if(tab==='favs'&&cards.length)loadFavs()};
 openTab(tab);
 }
+</script>
+
+<script>
+// Glisser n'importe où : vers la gauche = menu de réglages, vers la droite = accueil
+(function(){
+ let x0=null,y0=0,t0=0;
+ addEventListener('touchstart',e=>{if(e.touches.length!==1){x0=null;return}const t=e.touches[0];x0=t.clientX;y0=t.clientY;t0=Date.now()},{passive:true});
+ addEventListener('touchend',e=>{
+  if(x0===null)return;const t=e.changedTouches[0];const dx=t.clientX-x0,dy=t.clientY-y0;x0=null;
+  if(Date.now()-t0>700||Math.abs(dx)<110||Math.abs(dy)>Math.abs(dx)*0.5)return;
+  if(e.target.closest&&e.target.closest('input[type=range],#tlist,#tleagues,#cats,#colors,#walls'))return;
+  if(!window.Android)return;
+  if(dx<0)Android.openPanel();else if(window.SWIPE_HOME)Android.close();
+ },{passive:true});
+})();
 </script>
 </body>
 </html>

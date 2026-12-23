@@ -260,5 +260,20 @@ markInstalled();checkPerm();checkUpd();startSport();
 window.onAppResume=()=>{markInstalled();checkPerm();checkUpd(A.consumeForceCheck&&A.consumeForceCheck());startSport()};
 }
 </script>
+
+<script>
+// Glisser n'importe où : vers la gauche = menu de réglages, vers la droite = accueil
+(function(){
+ let x0=null,y0=0,t0=0;
+ addEventListener('touchstart',e=>{if(e.touches.length!==1){x0=null;return}const t=e.touches[0];x0=t.clientX;y0=t.clientY;t0=Date.now()},{passive:true});
+ addEventListener('touchend',e=>{
+  if(x0===null)return;const t=e.changedTouches[0];const dx=t.clientX-x0,dy=t.clientY-y0;x0=null;
+  if(Date.now()-t0>700||Math.abs(dx)<110||Math.abs(dy)>Math.abs(dx)*0.5)return;
+  if(e.target.closest&&e.target.closest('input[type=range],#tlist,#tleagues,#cats,#colors,#walls'))return;
+  if(!window.Android)return;
+  if(dx<0)Android.openPanel();else if(window.SWIPE_HOME)Android.close();
+ },{passive:true});
+})();
+</script>
 </body>
 </html>

@@ -95,7 +95,19 @@ class PlayerActivity : Activity() {
         lp.gravity = Gravity.TOP or Gravity.START
         lp.setMargins(24, 24, 24, 24)
         videoBox.addView(info, lp)
-        videoBox.setOnClickListener { showInfo(title) }
+        // Toucher = infos ; glisser vers la gauche = menu de réglages ; vers la droite = quitter le lecteur
+        val gd = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: android.view.MotionEvent): Boolean = true
+            override fun onSingleTapUp(e: android.view.MotionEvent): Boolean { showInfo(title); return true }
+            override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
+                val start = e1 ?: return false
+                val dx = e2.x - start.x; val dy = e2.y - start.y
+                if (kotlin.math.abs(dx) < dpx(90) || kotlin.math.abs(dy) > kotlin.math.abs(dx) * 0.5f) return false
+                if (dx < 0) OverlayService.send(this@PlayerActivity, OverlayService.ACTION_TOGGLE_PANEL) else finish()
+                return true
+            }
+        })
+        videoBox.setOnTouchListener { _, ev -> gd.onTouchEvent(ev) }
         setContentView(root)
 
         val vlc = LibVLC(this, arrayListOf(
