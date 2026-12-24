@@ -190,7 +190,7 @@ class Bridge(private val act: Activity, private val web: WebView) {
             val a = org.json.JSONArray(prefs.getString("anr", "[]"))
             (0 until a.length()).joinToString("\n\n") { k ->
                 val o = a.getJSONObject(k)
-                "Blocage v${o.optInt("version")} — ${java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.FRANCE).format(java.util.Date(o.optLong("time")))} — ${o.optString("where")}\n${o.optString("stack")}"
+                "Blocage v${o.optLong("version")} — ${java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.FRANCE).format(java.util.Date(o.optLong("time")))} — ${o.optString("where")}\n${o.optString("stack")}"
             }
         } catch (_: Exception) { "" }
         act.runOnUiThread {

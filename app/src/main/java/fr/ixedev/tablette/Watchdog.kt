@@ -39,7 +39,7 @@ object Watchdog {
                 .take(30).joinToString("\n") { "  " + it.toString() }
             val o = JSONObject()
                 .put("time", System.currentTimeMillis())
-                .put("version", Updater.currentVersion(ctx))
+                .put("version", try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode } catch (_: Exception) { 0L })
                 .put("where", where)
                 .put("stack", st)
             val p = Prefs.of(ctx)
