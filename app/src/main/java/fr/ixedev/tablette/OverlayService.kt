@@ -124,6 +124,7 @@ class OverlayService : AccessibilityService() {
     // ---------- Où est-on : accueil ou autre appli ? ----------
 
     private var onHome = true
+    private var onOurs = true
     private var androidMode = false
     private var revealed = false
     private val hideAgain = Runnable { revealed = false; refreshBubble() }
@@ -147,8 +148,10 @@ class OverlayService : AccessibilityService() {
             // Nos propres fenêtres (panneau, bouton) ne comptent pas : seulement nos écrans
             if (!cls.startsWith(packageName)) return
             onHome = cls.endsWith(".MainActivity")
+            onOurs = true
         } else {
             onHome = false
+            onOurs = false
         }
         if (onHome) { revealed = false; androidMode = false }
         refreshBubble()
@@ -156,8 +159,9 @@ class OverlayService : AccessibilityService() {
 
     /** Bouton rond : visible sur l'accueil ; dans une appli, seulement après un appui de 2 s sur le bord gauche. */
     private fun refreshBubble() {
-        rightEdge?.visibility = if (panel != null) View.GONE else View.VISIBLE
-        edge?.visibility = if (onHome || androidMode) View.GONE else View.VISIBLE
+        // Dans nos écrans, le glisser marche partout : pas besoin des zones de bord
+        rightEdge?.visibility = if (panel != null || (onOurs && !androidMode)) View.GONE else View.VISIBLE
+        edge?.visibility = if (onOurs || androidMode) View.GONE else View.VISIBLE
         removeBlockers()
     }
 
@@ -212,31 +216,31 @@ class OverlayService : AccessibilityService() {
     private fun addRightEdge() {
         val v = android.widget.FrameLayout(this)
         val line = View(this)
-        line.setBackgroundColor(Color.argb(45, 255, 255, 255))
+        line.setBackgroundColor(Color.TRANSPARENT)
         val llp = android.widget.FrameLayout.LayoutParams(dp(3), android.widget.FrameLayout.LayoutParams.MATCH_PARENT)
         llp.gravity = Gravity.END
         v.addView(line, llp)
         val m = resources.displayMetrics
         val lp = WindowManager.LayoutParams(
-            dp(28), (m.heightPixels * 0.8f).toInt(), overlayType,
+            EDGE_W, (m.heightPixels * 0.8f).toInt(), overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         )
         lp.gravity = Gravity.END or Gravity.CENTER_VERTICAL
         var x0 = 0f; var y0 = 0f; var done = false
+        val trace = Trace()
         v.setOnTouchListener { _, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
                     x0 = e.rawX; y0 = e.rawY; done = false
-                    line.setBackgroundColor(Color.argb(140, 255, 255, 255))
+                    trace.start(e)
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    trace.add(e)
                     val dx = x0 - e.rawX; val dy = abs(e.rawY - y0)
                     if (!done && dx > dp(50) && dy < dx) { done = true; if (panel == null) togglePanel() }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    line.setBackgroundColor(Color.argb(45, 255, 255, 255))
-                }
+                MotionEvent.ACTION_UP -> { trace.add(e); if (!done) passThrough(v, lp, trace) }
             }
             true
         }
@@ -250,10 +254,10 @@ class OverlayService : AccessibilityService() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun addEdge() {
-        val w = dp(28)
+        val w = EDGE_W
         val v = android.widget.FrameLayout(this)
         val line = View(this)
-        line.setBackgroundColor(Color.argb(45, 255, 255, 255))
+        line.setBackgroundColor(Color.TRANSPARENT)
         v.addView(line, android.widget.FrameLayout.LayoutParams(dp(3), android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
         val m = resources.displayMetrics
         val lp = WindowManager.LayoutParams(
@@ -265,14 +269,16 @@ class OverlayService : AccessibilityService() {
 
         var x0 = 0f; var y0 = 0f; var done = false
         val longPress = Runnable { done = true; reveal() }
+        val trace = Trace()
         v.setOnTouchListener { _, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
                     x0 = e.rawX; y0 = e.rawY; done = false
-                    line.setBackgroundColor(Color.argb(140, 255, 255, 255))
+                    trace.start(e)
                     handler.postDelayed(longPress, 2000)
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    trace.add(e)
                     val dx = e.rawX - x0; val dy = e.rawY - y0
                     if (abs(dx) > dp(10) || abs(dy) > dp(10)) handler.removeCallbacks(longPress)
                     if (!done && dx > dp(70) && abs(dy) < dx) {
@@ -280,15 +286,56 @@ class OverlayService : AccessibilityService() {
                         performGlobalAction(GLOBAL_ACTION_HOME)
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP -> {
                     handler.removeCallbacks(longPress)
-                    line.setBackgroundColor(Color.argb(45, 255, 255, 255))
+                    trace.add(e)
+                    if (!done) passThrough(v, lp, trace)
                 }
+                MotionEvent.ACTION_CANCEL -> handler.removeCallbacks(longPress)
             }
             true
         }
         wm.addView(v, lp)
         edge = v
+    }
+
+    private val EDGE_W get() = dp(84)
+
+    /** Trajet du doigt dans une zone de bord. */
+    private class Trace {
+        val pts = ArrayList<FloatArray>()
+        var t0 = 0L; var t1 = 0L
+        fun start(e: MotionEvent) { pts.clear(); t0 = e.eventTime; t1 = t0; pts.add(floatArrayOf(e.rawX, e.rawY)) }
+        fun add(e: MotionEvent) { t1 = e.eventTime; if (pts.size < 60) pts.add(floatArrayOf(e.rawX, e.rawY)) }
+    }
+
+    /** Pas de geste « menu » ou « accueil » : on renvoie le toucher (ou le défilement) à l'appli en dessous. */
+    private fun passThrough(v: View, lp: WindowManager.LayoutParams, tr: Trace) {
+        if (tr.pts.isEmpty() || !v.isAttachedToWindow) return
+        val path = android.graphics.Path()
+        path.moveTo(tr.pts[0][0], tr.pts[0][1])
+        val moved = tr.pts.any { abs(it[0] - tr.pts[0][0]) > dp(8) || abs(it[1] - tr.pts[0][1]) > dp(8) }
+        if (moved) for (k in 1 until tr.pts.size) path.lineTo(tr.pts[k][0], tr.pts[k][1])
+        val dur = if (moved) (tr.t1 - tr.t0).coerceIn(80, 1500) else (tr.t1 - tr.t0).coerceIn(40, 400)
+        val g = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, dur)).build()
+        // La zone devient « transparente au toucher » le temps de renvoyer le geste
+        lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        try { wm.updateViewLayout(v, lp) } catch (_: Exception) { return }
+        val restore = Runnable {
+            lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            try { if (v.isAttachedToWindow) wm.updateViewLayout(v, lp) } catch (_: Exception) { }
+        }
+        handler.postDelayed({
+            val ok = try {
+                dispatchGesture(g, object : GestureResultCallback() {
+                    override fun onCompleted(d: android.accessibilityservice.GestureDescription?) { handler.postDelayed(restore, 30) }
+                    override fun onCancelled(d: android.accessibilityservice.GestureDescription?) { handler.post(restore) }
+                }, handler)
+            } catch (_: Exception) { false }
+            if (!ok) handler.post(restore)
+            handler.postDelayed(restore, dur + 1500)
+        }, 40)
     }
 
     override fun onInterrupt() { }
