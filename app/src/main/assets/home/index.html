@@ -223,6 +223,7 @@ async function loadSport(){
  const mine=Scores.myTeams();
  if(!mine.length){$('games').innerHTML='<div id="snote">Touche « Mes équipes » pour choisir les équipes et les joueurs à suivre : leurs matchs s\'afficheront ici, en direct.</div>';return}
  let ms;try{ms=await Scores.forMyTeams()}catch(e){$('games').innerHTML='<div id="snote">Scores indisponibles pour le moment.</div>';return}
+ sportLive=ms.some(m=>m.state==='in');
  if(!ms.length){$('games').innerHTML='<div id="snote">Aucun match prévu pour tes équipes dans les 45 prochains jours.</div>';return}
  const ids=new Set(mine.map(t=>t.league+':'+t.id));
  $('games').innerHTML=ms.slice(0,12).map(m=>{
@@ -233,7 +234,10 @@ async function loadSport(){
  }).join('');
 }
 let sportIv=null;
-function startSport(){clearInterval(sportIv);loadSport();sportIv=setInterval(loadSport,60000)}
+// Toutes les 30 s si un de tes matchs est en direct, sinon toutes les minutes
+let sportLive=false;
+let sportGen=0;
+function startSport(){clearTimeout(sportIv);const g=++sportGen;(async function loop(){await loadSport().catch(()=>{});if(g!==sportGen)return;sportIv=setTimeout(loop,sportLive?30000:60000)})()}
 
 // ----- Choix des équipes et joueurs -----
 let tLeague='',tAll=[];
@@ -365,7 +369,7 @@ function tick(){const d=new Date();ck.textContent=d.toLocaleTimeString('fr-FR',{
 let tickIv=null;tick();tickIv=setInterval(tick,5000);
 
 markInstalled();checkPerm();checkUpd();startSport();pendingOpen();
-window.onAppPause=()=>{clearInterval(sportIv);sportIv=null;clearInterval(tickIv);tickIv=null};
+window.onAppPause=()=>{clearTimeout(sportIv);sportGen++;clearInterval(tickIv);tickIv=null};
 function pendingOpen(){const w=A.get('pendingOpen');if(!w)return;A.set('pendingOpen','');if(w==='walls')$('walls').classList.add('on');else if(w==='sys')sysOpen()}
 window.onAppResume=()=>{pendingOpen();clearInterval(tickIv);tick();tickIv=setInterval(tick,5000);markInstalled();checkPerm();checkUpd(A.consumeForceCheck&&A.consumeForceCheck());startSport()};
 }

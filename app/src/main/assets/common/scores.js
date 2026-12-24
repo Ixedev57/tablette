@@ -108,34 +108,54 @@ window.Scores = (function () {
   // Matchs des équipes et joueurs suivis : en direct, à venir sur 5 jours, terminés aujourd'hui.
   // Si une équipe n'a rien dans les 5 jours (trêve…), on montre quand même son prochain match (jusqu'à 45 jours).
   // Foot : une équipe choisie dans son championnat est aussi suivie en Ligue des champions et Ligue Europa.
+  const farCache = {};  // recherches lointaines (prochain match pendant une trêve), refaites toutes les 6 h
   async function forMyTeams() {
     const mine = myTeams();
     if (!mine.length) return [];
     const now = new Date();
-    const range = dayKey(now) + '-' + dayKey(Date.now() + 45 * 86400e3);
+    // On part d'hier : les matchs américains (NBA, NHL) de la nuit sont datés de la veille aux États-Unis
+    const near = dayKey(Date.now() - 86400e3) + '-' + dayKey(Date.now() + 5 * 86400e3);
+    const far = dayKey(Date.now() - 86400e3) + '-' + dayKey(Date.now() + 45 * 86400e3);
     const key = (sport, id) => sport + ':' + id;
-    const want = new Set(mine.map(t => key((byId[t.league] || {}).sport, t.id)));
+    const sportOf = t => (byId[t.league] || {}).sport;
+    const want = new Set(mine.map(t => key(sportOf(t), t.id)));
     const leagues = new Set(mine.map(t => t.league).filter(id => byId[id]));
-    if (mine.some(t => (byId[t.league] || {}).sport === 'soccer')) { leagues.add('uefa.champions'); leagues.add('uefa.europa'); }
+    if (mine.some(t => sportOf(t) === 'soccer')) { leagues.add('uefa.champions'); leagues.add('uefa.europa'); }
     let fails = 0;
     const res = await Promise.all([...leagues].map(id =>
-      load(id, byId[id].sport === 'tennis' ? '' : range, true).catch(() => { fails++; return []; })));
+      load(id, byId[id].sport === 'tennis' ? '' : near, true).catch(() => { fails++; return []; })));
     if (fails && fails === leagues.size) throw new Error('scores indisponibles');
+    const mineOnly = list => list.filter(m => want.has(key(m.sport, m.hid)) || want.has(key(m.sport, m.aid)));
     const today = dayKey(now), limit = Date.now() + 5 * 86400e3;
-    const all = res.flat().filter(m => want.has(key(m.sport, m.hid)) || want.has(key(m.sport, m.aid)));
     const seen = new Set();
-    const uniq = all.filter(m => !seen.has(m.id) && seen.add(m.id))
+    const uniq = mineOnly(res.flat()).filter(m => !seen.has(m.id) && seen.add(m.id))
       .sort((a, b) => new Date(a.date) - new Date(b.date));
-    const out = uniq.filter(m => m.state === 'in' || (m.state === 'post' && dayKey(m.date) === today) ||
+    // Terminé : gardé s'il s'est fini il y a moins de 12 h
+    const out = uniq.filter(m => m.state === 'in' ||
+      (m.state === 'post' && (dayKey(m.date) === today || Date.now() - new Date(m.date).getTime() < 12 * 3600e3)) ||
       (m.state === 'pre' && new Date(m.date).getTime() <= limit));
-    // Prochain match des équipes sans rien dans les 5 jours
+    // Équipes sans match proche : leur prochain match, cherché plus loin
     const covered = new Set();
     out.forEach(m => { covered.add(key(m.sport, m.hid)); covered.add(key(m.sport, m.aid)); });
-    for (const t of mine) {
-      const k = key((byId[t.league] || {}).sport, t.id);
-      if (covered.has(k)) continue;
-      const next = uniq.find(m => m.state === 'pre' && (key(m.sport, m.hid) === k || key(m.sport, m.aid) === k));
-      if (next && !out.includes(next)) { out.push(next); covered.add(k); }
+    const missing = mine.filter(t => !covered.has(key(sportOf(t), t.id)) && sportOf(t) !== 'tennis');
+    if (missing.length) {
+      const farLeagues = new Set(missing.map(t => t.league));
+      if (missing.some(t => sportOf(t) === 'soccer')) { farLeagues.add('uefa.champions'); farLeagues.add('uefa.europa'); }
+      const farRes = await Promise.all([...farLeagues].map(async id => {
+        const c = farCache[id];
+        if (c && Date.now() - c.t < 6 * 3600e3) return c.list;
+        const list = mineOnly(await load(id, far, true).catch(() => []));
+        farCache[id] = {t: Date.now(), list};
+        return list;
+      }));
+      const later = farRes.flat().filter(m => m.state === 'pre' && new Date(m.date).getTime() > Date.now())
+        .sort((a, b) => new Date(a.date) - new Date(b.date));
+      for (const t of missing) {
+        const k = key(sportOf(t), t.id);
+        if (covered.has(k)) continue;
+        const next = later.find(m => key(m.sport, m.hid) === k || key(m.sport, m.aid) === k);
+        if (next && !out.some(m => m.id === next.id)) { out.push(next); covered.add(key(next.sport, next.hid)); covered.add(key(next.sport, next.aid)); }
+      }
     }
     const order = {in: 0, pre: 1, post: 2};
     return out.sort((a, b) => (order[a.state] - order[b.state]) || (new Date(a.date) - new Date(b.date)));
