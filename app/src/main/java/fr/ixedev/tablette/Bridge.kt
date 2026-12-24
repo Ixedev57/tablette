@@ -125,7 +125,60 @@ class Bridge(private val act: Activity, private val web: WebView) {
     @JavascriptInterface fun androidMode() {
         OverlayService.instance?.let { s -> s.handler.post { s.enterAndroidMode() } }
         act.runOnUiThread {
+            Kiosk.leave(act)
             if (!Apps.androidMode(act)) Toast.makeText(act, "Accueil Android introuvable", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // ---------- Mode système ----------
+
+    @JavascriptInterface fun sysState(): String = JSONObject()
+        .put("owner", Kiosk.isOwner(act))
+        .put("shizuku", Kiosk.shizukuRunning())
+        .put("allowed", Kiosk.shizukuAllowed())
+        .put("shizukuInstalled", try { act.packageManager.getPackageInfo("moe.shizuku.privileged.api", 0); true } catch (_: Exception) { false })
+        .put("cmd", Kiosk.CMD).toString()
+
+    /** Active le mode système avec Shizuku. Rappelle callback("OK"), "NOSHIZUKU", "DENIED" ou "ERR:texte". */
+    @JavascriptInterface fun sysSetup(callback: String) {
+        fun reply(r: String) = act.runOnUiThread {
+            if (r == "OK") Kiosk.enter(act)
+            web.evaluateJavascript("$callback(${JSONObject.quote(r)})", null)
+        }
+        fun run() = thread {
+            if (Kiosk.isOwner(act)) { reply("OK"); return@thread }
+            val (ok, out) = Kiosk.shizukuExec(Kiosk.CMD)
+            reply(if (ok || Kiosk.isOwner(act)) "OK" else "ERR:$out")
+        }
+        if (!Kiosk.shizukuRunning()) { reply("NOSHIZUKU"); return }
+        if (Kiosk.shizukuAllowed()) { run(); return }
+        act.runOnUiThread {
+            val l = object : rikka.shizuku.Shizuku.OnRequestPermissionResultListener {
+                override fun onRequestPermissionResult(requestCode: Int, grantResult: Int) {
+                    rikka.shizuku.Shizuku.removeRequestPermissionResultListener(this)
+                    if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) run() else reply("DENIED")
+                }
+            }
+            rikka.shizuku.Shizuku.addRequestPermissionResultListener(l)
+            try { rikka.shizuku.Shizuku.requestPermission(57) } catch (e: Throwable) { reply("ERR:" + e.message) }
+        }
+    }
+
+    @JavascriptInterface fun sysDisable() { act.runOnUiThread { Kiosk.disable(act) } }
+
+    @JavascriptInterface fun openAccounts() {
+        act.runOnUiThread {
+            Kiosk.leave(act)
+            try { act.startActivity(Intent(android.provider.Settings.ACTION_SYNC_SETTINGS)) }
+            catch (_: Exception) { act.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+        }
+    }
+
+    @JavascriptInterface fun openShizuku() {
+        act.runOnUiThread {
+            val i = act.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                ?: Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=moe.shizuku.privileged.api"))
+            try { act.startActivity(i) } catch (_: Exception) { }
         }
     }
 

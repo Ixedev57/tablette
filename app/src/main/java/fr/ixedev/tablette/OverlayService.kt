@@ -565,7 +565,11 @@ class OverlayService : AccessibilityService() {
         @JavascriptInterface fun androidMode() = handler.post {
             androidMode = true
             closePanel()
-            Apps.androidMode(this@OverlayService)
+            if (Kiosk.isOwner(this@OverlayService)) {
+                startActivity(Intent(this@OverlayService, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra("androidMode", true))
+            } else Apps.androidMode(this@OverlayService)
         }.let { }
 
         @JavascriptInterface fun wifi() = handler.post {

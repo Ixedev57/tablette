@@ -52,4 +52,6 @@ dependencies {
     implementation("org.videolan.android:libvlc-all:3.6.0")
     // Partage du fichier de mise à jour avec l'installateur d'Android
     implementation("androidx.core:core:1.12.0")
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }

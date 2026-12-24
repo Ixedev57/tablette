@@ -75,6 +75,7 @@ body{background:var(--wall);background-size:cover;background-position:center;col
 </style>
 <section id="right">
   <div id="fix" class="bar"><span><b>Launcher3 est encore actif</b> (c'est lui qui plante). Touche Réparer pour le couper.</span><button id="bfix">Réparer</button><button id="bfixno">Plus tard</button></div>
+  <div id="sysbar" class="bar"><span><b>Mode système :</b> cache complètement Android (barre du haut, applis ouvertes, notifications).</span><button id="bsys2">Configurer</button><button id="bsysno">Plus tard</button></div>
   <div id="dflt" class="bar"><span><b>La tablette n'est pas l'accueil par défaut.</b> Choisis « Tablette ».</span><button id="bdflt">Choisir</button></div>
   <div id="perm" class="bar"><span><b>Bouton rond désactivé.</b> Accessibilité → Tablette → activer. Si c'est bloqué : Infos appli → ⋮ → Autoriser les paramètres restreints.</span><button id="bperm">Accessibilité</button><button id="binfo">Infos appli</button></div>
   <main id="tiles"></main>
@@ -123,10 +124,26 @@ body{background:var(--wall);background-size:cover;background-position:center;col
 #guide ol{padding-left:22px;margin:0 0 12px;line-height:1.6}
 #guide code{display:block;margin:6px 0;padding:10px 12px;border-radius:10px;background:#0b0f1e;font:16px ui-monospace,monospace;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
 #guide button{min-height:48px;padding:0 22px;border-radius:24px;border:0;background:#4f8cff;color:#fff;font:600 16px system-ui,sans-serif}
+#sysbar{background:rgba(40,60,140,.75);border:1px solid rgba(140,170,255,.5)}
+#sysbar button{background:#9db8ff;color:#0a1640}
+#bsys{position:fixed;right:150px;bottom:14px;min-height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--line);background:var(--glass);color:#fff;font:500 13px system-ui,sans-serif;z-index:4}
+#sys{position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(10,14,30,.7)}
+#sys .box{width:min(680px,100%);max-height:100%;overflow:auto;background:rgba(24,30,56,.98);border:1px solid var(--line);border-radius:24px;padding:22px 24px}
+#sys h2{margin:0 0 8px;font-size:22px}
+#sys p{margin:6px 0;color:#c9d0e0;line-height:1.5}
+#sys .st{display:grid;grid-template-columns:34px minmax(0,1fr);gap:4px 12px;align-items:start;padding:12px 0;border-top:1px solid rgba(255,255,255,.1)}
+#sys .n{width:30px;height:30px;border-radius:50%;background:#4f8cff;display:flex;align-items:center;justify-content:center;font-weight:700}
+#sys .n.ok{background:#2fae66}
+#sys button{min-height:46px;padding:0 18px;border-radius:23px;border:0;background:#4f8cff;color:#fff;font:600 15px system-ui,sans-serif;margin:6px 8px 0 0}
+#sys button.gh{background:rgba(255,255,255,.12)}
+#sys button.red{background:#7a2020}
+#sys code{display:block;margin:6px 0;padding:10px 12px;border-radius:10px;background:#0b0f1e;font:14px ui-monospace,monospace;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+#sysmsg{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.08);display:none}
 #toast{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);background:rgba(20,24,40,.9);padding:12px 18px;border-radius:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 #toast.on{opacity:1}
 @media(orientation:portrait){body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);overflow:auto}#sport{max-height:34vh}#tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.t.big{grid-column:span 2}.t.wide{grid-column:span 2}}
 </style>
+<button id="bsys">Mode système</button>
 <button id="bwall">Fond d'écran</button>
 <div id="walls"></div>
 <div id="guide"><div class="box">
@@ -140,6 +157,7 @@ body{background:var(--wall);background-size:cover;background-position:center;col
   <p style="color:#9aa3b2;font-size:14px">Pour remettre Launcher3 un jour, même chose avec : <code id="gundo"></code></p>
   <button id="gclose">J'ai compris</button>
 </div></div>
+<div id="sys"><div class="box" id="sysbox"></div></div>
 <div id="toast"></div>
 
 <script>
@@ -250,6 +268,9 @@ $('tclose').addEventListener('click',()=>{$('teams').classList.remove('on');star
 let lInfo={pkgs:[],isDefault:true};
 function checkFix(){
  try{lInfo=JSON.parse(A.launcherInfo())}catch(e){}
+ const own=A.sysState?sysState().owner:false;
+ $('sysbar').classList.toggle('on',!own&&!!A.sysState&&A.get('sysLater')!=='1');
+ if(own){$('fix').classList.remove('on');$('dflt').classList.remove('on');return}
  const later=A.get('fixLater')===lInfo.pkgs.join(',');
  $('fix').classList.toggle('on',lInfo.pkgs.length>0&&!later);
  $('dflt').classList.toggle('on',lInfo.pkgs.length===0&&!lInfo.isDefault);
@@ -258,6 +279,52 @@ $('bfix').addEventListener('click',()=>{say('Réparation…');A.fixLauncher('onF
 $('bfixno').addEventListener('click',()=>{A.set('fixLater',lInfo.pkgs.join(','));checkFix()});
 $('bdflt').addEventListener('click',()=>A.openHomeSettings());
 $('gclose').addEventListener('click',()=>{$('guide').style.display='none';checkFix()});
+// ---------- Mode système ----------
+function sysOpen(){drawSys();$('sys').style.display='flex'}
+function sysState(){try{return JSON.parse(A.sysState())}catch(e){return{owner:false}}}
+function drawSys(msg){
+ const st=sysState();const b=$('sysbox');
+ if(st.owner){
+  b.innerHTML=`<h2>✅ Mode système activé</h2>
+  <p>La tablette démarre directement ici, sans barre Android, sans gestion des applis ni notifications, sans écran de verrouillage. Launcher3 est caché.</p>
+  <p>Pour aller dans Android (Play Store, paramètres…) : <b>appui long de 2 s sur l'heure</b>, ou <b>Mode Android</b> dans le menu de droite. Revenir sur l'accueil remet le mode système.</p>
+  <button id="sysok">Fermer</button><button class="red" id="sysoff">Désactiver complètement</button>`;
+ }else{
+  b.innerHTML=`<h2>Activer le mode système</h2>
+  <p>À faire une seule fois. Ensuite, Android est caché partout, sauf quand tu choisis « Mode Android ».</p>
+  <div class="st"><div class="n">1</div><div><b>Retire ton compte Google</b> (Android l'exige pour cette étape ; tu le remets à l'étape 4).<br><button id="sysacc">Ouvrir les comptes</button></div></div>
+  <div class="st"><div class="n ${st.shizuku?'ok':''}">2</div><div><b>Démarre Shizuku</b> ${st.shizuku?'— ✅ en marche':''}<br>
+   ${st.shizuku?'':`Dans Shizuku : « Démarrer via le débogage sans fil » → <b>Appairage</b>. Puis Options pour les développeurs → Débogage sans fil → « Associer avec un code » : tape le code dans la <b>notification Shizuku</b> (tire le volet du haut). Reviens dans Shizuku → <b>Démarrer</b>.<br>`}
+   <button id="sysshz" class="${st.shizuku?'gh':''}">${st.shizukuInstalled?'Ouvrir Shizuku':'Installer Shizuku'}</button></div></div>
+  <div class="st"><div class="n">3</div><div><b>Active le mode système</b> (accepte la demande de Shizuku).<br><button id="sysgo">Activer</button></div></div>
+  <div class="st"><div class="n">4</div><div><b>Remets ton compte Google</b> dans les comptes.</div></div>
+  <div id="sysmsg"></div>
+  <p style="font-size:13px;color:#9aa3b2;margin-top:14px">Depuis un ordi (adb) à la place de Shizuku : <code>adb shell ${st.cmd||''}</code></p>
+  <button class="gh" id="sysok">Fermer</button>`;
+ }
+ if(msg){const m=$('sysmsg');if(m){m.style.display='block';m.innerHTML=msg}}
+}
+$('sys').addEventListener('click',e=>{
+ const id=e.target.id;
+ if(id==='sys'||id==='sysok'){$('sys').style.display='none';checkFix();return}
+ if(id==='sysacc')A.openAccounts();
+ if(id==='sysshz')A.openShizuku();
+ if(id==='sysgo'){drawSys('Activation…');A.sysSetup('onSys')}
+ if(id==='sysoff'&&confirm('Désactiver complètement le mode système ? Android redevient comme avant.')){A.sysDisable();setTimeout(()=>{drawSys();checkFix()},800)}
+});
+window.onSys=r=>{
+ if(r==='OK'){drawSys();say('Mode système activé');checkFix();return}
+ let m;
+ if(r==='NOSHIZUKU')m='Shizuku n\'est pas démarré : fais l\'étape 2, puis réessaie.';
+ else if(r==='DENIED')m='Tu as refusé la demande de Shizuku. Réessaie et touche « Autoriser ».';
+ else if(/account/i.test(r))m='Il reste un compte sur la tablette : retire-le (étape 1), puis réessaie.<br><small>'+esc(r.slice(4,300))+'</small>';
+ else if(/already/i.test(r))m='Un autre « propriétaire de l\'appareil » existe déjà.<br><small>'+esc(r.slice(4,300))+'</small>';
+ else m='Ça n\'a pas marché :<br><small>'+esc(r.replace(/^ERR:/,'').slice(0,300))+'</small>';
+ drawSys(m);
+};
+$('bsys').addEventListener('click',sysOpen);
+$('bsys2').addEventListener('click',sysOpen);
+$('bsysno').addEventListener('click',()=>{A.set('sysLater','1');checkFix()});
 window.onFix=r=>{
  if(r==='OK'){say('Launcher3 est coupé');checkFix();return}
  const p=lInfo.pkgs[0]||'com.android.launcher3';

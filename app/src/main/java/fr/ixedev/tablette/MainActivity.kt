@@ -26,7 +26,19 @@ class MainActivity : Activity() {
         Ui.immersive(this)
         web.onResume()
         web.evaluateJavascript("window.onAppResume && onAppResume()", null)
+        Kiosk.enter(this)
         // Le bouton rond passe par le service d'accessibilité : un bandeau sur l'accueil invite à l'activer
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("androidMode", false)) {
+            // Demandé depuis le menu de droite : on sort du mode système et on ouvre Android
+            Kiosk.leave(this)
+            Kiosk.skipOnce = true
+            Apps.androidMode(this)
+        }
     }
 
     override fun onPause() {
