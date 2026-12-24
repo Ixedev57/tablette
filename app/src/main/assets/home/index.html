@@ -75,6 +75,7 @@ body{background:var(--wall);background-size:cover;background-position:center;col
 </style>
 <section id="right">
   <div id="fix" class="bar"><span><b>Launcher3 est encore actif</b> (c'est lui qui plante). Touche Réparer pour le couper.</span><button id="bfix">Réparer</button><button id="bfixno">Plus tard</button></div>
+  <div id="anrbar" class="bar"><span><b>La tablette s'est figée.</b> Copie le rapport et colle-le dans Claude pour que je corrige.</span><button id="banrc">Copier le rapport</button><button id="banrx">Effacer</button></div>
   <div id="sysbar" class="bar"><span><b>Mode système :</b> cache complètement Android (barre du haut, applis ouvertes, notifications).</span><button id="bsys2">Configurer</button><button id="bsysno">Plus tard</button></div>
   <div id="dflt" class="bar"><span><b>La tablette n'est pas l'accueil par défaut.</b> Choisis « Tablette ».</span><button id="bdflt">Choisir</button></div>
   <div id="perm" class="bar"><span><b>Bouton rond désactivé.</b> Accessibilité → Tablette → activer. Si c'est bloqué : Infos appli → ⋮ → Autoriser les paramètres restreints.</span><button id="bperm">Accessibilité</button><button id="binfo">Infos appli</button></div>
@@ -124,6 +125,8 @@ body{background:var(--wall);background-size:cover;background-position:center;col
 #guide ol{padding-left:22px;margin:0 0 12px;line-height:1.6}
 #guide code{display:block;margin:6px 0;padding:10px 12px;border-radius:10px;background:#0b0f1e;font:16px ui-monospace,monospace;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
 #guide button{min-height:48px;padding:0 22px;border-radius:24px;border:0;background:#4f8cff;color:#fff;font:600 16px system-ui,sans-serif}
+#anrbar{background:rgba(120,60,0,.8);border:1px solid rgba(255,180,90,.5)}
+#anrbar button{background:#ffb35c;color:#2a1400}
 #sysbar{background:rgba(40,60,140,.75);border:1px solid rgba(140,170,255,.5)}
 #sysbar button{background:#9db8ff;color:#0a1640}
 #bsys{position:fixed;right:150px;bottom:14px;min-height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--line);background:var(--glass);color:#fff;font:500 13px system-ui,sans-serif;z-index:4}
@@ -268,6 +271,7 @@ $('tclose').addEventListener('click',()=>{$('teams').classList.remove('on');star
 let lInfo={pkgs:[],isDefault:true};
 function checkFix(){
  try{lInfo=JSON.parse(A.launcherInfo())}catch(e){}
+ try{$('anrbar').classList.toggle('on',!!A.anrReport&&JSON.parse(A.anrReport()).length>0)}catch(e){}
  const own=A.sysState?sysState().owner:false;
  $('sysbar').classList.toggle('on',!own&&!!A.sysState&&A.get('sysLater')!=='1');
  if(own){$('fix').classList.remove('on');$('dflt').classList.remove('on');return}
@@ -323,6 +327,8 @@ window.onSys=r=>{
  drawSys(m);
 };
 $('bsys').addEventListener('click',sysOpen);
+$('banrc').addEventListener('click',()=>A.copyAnr());
+$('banrx').addEventListener('click',()=>{A.clearAnr();checkFix()});
 $('bsys2').addEventListener('click',sysOpen);
 $('bsysno').addEventListener('click',()=>{A.set('sysLater','1');checkFix()});
 window.onFix=r=>{

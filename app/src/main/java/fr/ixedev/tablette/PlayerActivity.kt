@@ -166,7 +166,7 @@ class PlayerActivity : Activity() {
         mp.setEventListener { ev ->
             when (ev.type) {
                 MediaPlayer.Event.Playing -> runOnUiThread {
-                    retries = 0; showInfo(title)
+                    retries = 0; showInfo(title); savedVideoTrack = Int.MIN_VALUE
                     calmVideo(); handler.postDelayed({ calmVideo() }, 3000)
                 }
                 MediaPlayer.Event.EncounteredError, MediaPlayer.Event.EndReached -> runOnUiThread {
@@ -268,9 +268,35 @@ class PlayerActivity : Activity() {
         handler.postDelayed(hideInfo, 3500)
     }
 
+    private var savedVideoTrack = Int.MIN_VALUE
+
+    /** Menu ouvert : plus de décodage d'image (le son continue) → tout le processeur pour le menu. */
+    private fun onPanel(open: Boolean) {
+        val mp = player ?: return
+        vlcThread.execute {
+            try {
+                if (mp.isReleased) return@execute
+                if (open) {
+                    if (savedVideoTrack == Int.MIN_VALUE) { savedVideoTrack = mp.videoTrack; mp.setVideoTrack(-1) }
+                } else if (savedVideoTrack != Int.MIN_VALUE) {
+                    val t = savedVideoTrack; savedVideoTrack = Int.MIN_VALUE
+                    if (t != -1) mp.setVideoTrack(t)
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         Ui.immersive(this)
+        Watchdog.where = "lecteur : $titleText"
+        OverlayService.panelListener = { open -> runOnUiThread { onPanel(open) } }
+    }
+
+    override fun onPause() {
+        if (OverlayService.panelListener != null) OverlayService.panelListener = null
+        onPanel(false)
+        super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

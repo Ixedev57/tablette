@@ -48,6 +48,9 @@ class OverlayService : AccessibilityService() {
 
         fun isOn(): Boolean = instance != null
 
+        /** Prévenu quand le menu s'ouvre / se ferme (le lecteur met l'image en pause pendant ce temps). */
+        @Volatile var panelListener: ((Boolean) -> Unit)? = null
+
         fun send(ctx: Context, action: String) {
             val s = instance ?: return
             if (action == ACTION_TOGGLE_PANEL) s.handler.post { s.togglePanel() }
@@ -99,6 +102,7 @@ class OverlayService : AccessibilityService() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         audio = getSystemService(AUDIO_SERVICE) as AudioManager
         instance = this
+        Watchdog.start(this)
         resetRotation()
         try {
             addFilter()
@@ -489,7 +493,9 @@ class OverlayService : AccessibilityService() {
             PixelFormat.TRANSLUCENT
         )
         lp.gravity = Gravity.TOP or Gravity.START
-        try { wm.addView(web, lp) } catch (_: Exception) { return }
+        Watchdog.where = "ouverture du menu"
+        panelListener?.invoke(true)
+        try { wm.addView(web, lp) } catch (_: Exception) { panelListener?.invoke(false); return }
         web.onResume()
         web.evaluateJavascript("window.onShow && onShow()", null)
         panel = web
@@ -500,6 +506,7 @@ class OverlayService : AccessibilityService() {
     }
 
     private fun closePanel() {
+        if (panel != null) panelListener?.invoke(false)
         panel?.let {
             it.evaluateJavascript("window.onHide && onHide()", null)
             it.onPause()

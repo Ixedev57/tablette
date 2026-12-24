@@ -14,6 +14,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Watchdog.start(this)
         web = WebView(this)
         Ui.setupWebView(web)
         web.addJavascriptInterface(Bridge(this, web), "Android")

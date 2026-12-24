@@ -182,6 +182,26 @@ class Bridge(private val act: Activity, private val web: WebView) {
         }
     }
 
+    /** Rapports de blocage (voir Watchdog). */
+    @JavascriptInterface fun anrReport(): String = prefs.getString("anr", "[]") ?: "[]"
+
+    @JavascriptInterface fun copyAnr() {
+        val txt = try {
+            val a = org.json.JSONArray(prefs.getString("anr", "[]"))
+            (0 until a.length()).joinToString("\n\n") { k ->
+                val o = a.getJSONObject(k)
+                "Blocage v${o.optInt("version")} — ${java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.FRANCE).format(java.util.Date(o.optLong("time")))} — ${o.optString("where")}\n${o.optString("stack")}"
+            }
+        } catch (_: Exception) { "" }
+        act.runOnUiThread {
+            val cm = act.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Rapport Tablette", txt))
+            Toast.makeText(act, "Rapport copié : colle-le dans Claude", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @JavascriptInterface fun clearAnr() { prefs.edit().putString("anr", "[]").apply() }
+
     @JavascriptInterface fun toast(msg: String) {
         act.runOnUiThread { Toast.makeText(act, msg, Toast.LENGTH_SHORT).show() }
     }
