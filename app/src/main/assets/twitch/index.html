@@ -80,11 +80,28 @@ let cbN=0;
 function call(fn,args){return new Promise((ok,ko)=>{const n='__tw'+(++cbN);window[n]=t=>{delete window[n];t.startsWith('ERR:')?ko(new Error(t.slice(4))):ok(t)};fn(...args,n)})}
 const httpGet=u=>call((a,n)=>A.httpGet(a,n),[u]);
 const auth=()=>A.get('twAuth');
-async function gql(query,variables={},useAuth=false){
+// Jeton d'intégrité (fabriqué par la page twitch.tv, récupéré en arrière-plan) : valable quelques heures
+function integ(){try{const o=JSON.parse(A.get('twInt')||'{}');return o.integrity&&Date.now()-o.time<8*3600e3?o:null}catch(e){return null}}
+let integP=null;
+function refreshInteg(){
+ if(!A.twitchIntegrity)return Promise.reject(new Error('mise à jour de l\'appli nécessaire'));
+ return integP||(integP=call((n)=>A.twitchIntegrity(n),[]).finally(()=>{integP=null}));
+}
+async function gql(query,variables={},useAuth=false,retried=false){
  const h={'Client-ID':CID,'Content-Type':'text/plain;charset=UTF-8'};
- if(useAuth&&auth())h.Authorization='OAuth '+auth();
+ if(useAuth&&auth()){
+  h.Authorization='OAuth '+auth();
+  const it=integ();
+  if(it){h['Client-Integrity']=it.integrity;if(it.deviceId)h['X-Device-Id']=it.deviceId;if(it.session)h['Client-Session-Id']=it.session;if(it.version)h['Client-Version']=it.version;if(it.ua)h['User-Agent']=it.ua}
+ }
+ if(useAuth&&auth()&&!retried){
+  try{return await gql(query,variables,useAuth,true)}
+  catch(e){if(!/integrity/i.test(e.message))throw e;await refreshInteg();return gql(query,variables,useAuth,'again')}
+ }
  const t=await call((u,b,hh,n)=>A.httpPost(u,b,hh,n),['https://gql.twitch.tv/gql',JSON.stringify({query,variables}),JSON.stringify(h)]);
- const j=JSON.parse(t);if(j.errors&&!j.data)throw new Error(j.errors[0].message);return j;
+ const j=JSON.parse(t);
+ if(j.errors&&(!j.data||Object.values(j.data).every(v=>v==null)))throw new Error(j.errors[0].message);
+ return j;
 }
 const clean=s=>String(s||'').toLowerCase().replace(/^.*twitch\.tv\//,'').replace(/[^a-z0-9_]/g,'');
 const STREAM='stream{title viewersCount previewImageURL game{displayName}}';
@@ -97,26 +114,32 @@ $('qual').value=A.get('twQual')||'720';
 $('qual').addEventListener('change',()=>A.set('twQual',$('qual').value));
 
 // ----- Compte Twitch -----
-let me=null,follows=[];
-async function loadMe(){
+let me=null,follows=[],followErr='';
+let meP=null;
+function loadMe(){return meP||(meP=_loadMe().finally(()=>{meP=null}))}
+async function _loadMe(){
+ followErr='';
  if(!auth()){me=null;follows=[];drawAcct();return}
  try{
   const j=await gql(`query{currentUser{login displayName profileImageURL(width:70) follows(first:100){edges{node{${USER}}}}}}`,{},true);
-  me=j.data&&j.data.currentUser;
-  if(!me)throw new Error('session expirée');
-  follows=((me.follows&&me.follows.edges)||[]).map(e=>e.node).filter(Boolean);
+  const u=j.data&&j.data.currentUser;
+  if(u===null&&!j.errors){me=null;follows=[];A.twitchLogout();say('Connexion Twitch expirée, reconnecte-toi');drawAcct();return}
+  me=u;
+  follows=((u&&u.follows&&u.follows.edges)||[]).map(e=>e.node).filter(Boolean);
  }catch(e){
-  if(/expir|auth|token|401/i.test(e.message)||!me){me=null;follows=[];A.twitchLogout&&A.twitchLogout();say('Connexion Twitch expirée, reconnecte-toi')}
+  followErr=e.message||String(e);
+  if(/HTTP 401|invalid oauth|unauthorized/i.test(followErr)){me=null;follows=[];A.twitchLogout();say('Connexion Twitch expirée, reconnecte-toi')}
  }
  drawAcct();
 }
 function drawAcct(){
  const b=$('acct');
+ if(!me&&auth()){b.textContent='Compte connecté';return}
  b.innerHTML=me?`${me.profileImageURL?`<img src="${esc(me.profileImageURL)}">`:''}${esc(me.displayName||me.login)}`:'Se connecter';
 }
 $('acct').addEventListener('click',()=>{
- if(!me){A.twitchLogin&&A.twitchLogin();return}
- if(confirm('Se déconnecter du compte '+(me.displayName||me.login)+' ?')){A.twitchLogout();me=null;follows=[];drawAcct();if(tab==='favs')loadFavs()}
+ if(!auth()){A.twitchLogin&&A.twitchLogin();return}
+ if(confirm('Se déconnecter du compte Twitch ?')){A.twitchLogout();me=null;follows=[];drawAcct();if(tab==='favs')loadFavs()}
 });
 
 // ----- Affichage des chaînes -----
@@ -136,7 +159,7 @@ const edges=j=>((j&&j.edges)||[]).map(e=>{const n=e.node,b=n.broadcaster||{};ret
 
 async function loadFavs(){
  status('Chargement…');
- if(auth()&&!me)await loadMe();
+ if(auth()){if(!me)status('Chargement de tes chaînes suivies…');await loadMe()}
  let list=[];
  if(favs.length){
   const q='query{'+favs.map((l,i)=>`c${i}:user(login:"${l}"){${USER}}`).join(' ')+'}';
@@ -145,9 +168,11 @@ async function loadFavs(){
  }
  const seen=new Set(list.map(c=>c.login));
  follows.forEach(c=>{if(!seen.has(c.login)){seen.add(c.login);list.push(c)}});
+ const warn=followErr?`<div id="status">⚠ Impossible de récupérer tes chaînes suivies (${esc(followErr.slice(0,160))}). <button id="retryF" style="height:40px;padding:0 14px;border-radius:20px;border:0;background:#9146ff;color:#fff">Réessayer</button></div>`:'';
+ if(!list.length&&warn){$('list').innerHTML=warn;return}
  if(!list.length){status(auth()?'Tu ne suis aucune chaîne : cherche une chaîne en haut, puis touche ☆.':'Aucune chaîne : connecte ton compte (en haut) pour voir tes chaînes suivies, ou cherche une chaîne puis touche ☆.');return}
  list.sort((a,b)=>(b.stream?1:0)-(a.stream?1:0)||((b.stream&&b.stream.viewersCount)||0)-((a.stream&&a.stream.viewersCount)||0));
- if(tab==='favs')show(list);
+ if(tab==='favs')show(list,warn);
 }
 async function streamsQuery(inner){
  // Streams en français d'abord ; sinon tous
@@ -238,6 +263,7 @@ function pick(vs,maxH){
 
 $('list').addEventListener('click',e=>{
  if(e.target.id==='cback'){openTab('cats');return}
+ if(e.target.id==='retryF'){A.set('twInt','');me=null;loadFavs();return}
  const f=e.target.closest('[data-f]');
  if(f){const l=f.dataset.f;if(favs.includes(l))favs=favs.filter(x=>x!==l);else{favs.push(l);say(l+' ajoutée à tes chaînes')}saveFavs();f.classList.toggle('on',favs.includes(l));f.textContent=favs.includes(l)?'★':'☆';return}
  const ct=e.target.closest('[data-c]');if(ct){openCat(cats[+ct.dataset.c]);return}
@@ -245,8 +271,8 @@ $('list').addEventListener('click',e=>{
 });
 
 window.goBack=()=>{if(tab==='search'||document.getElementById('cback')){openTab(tab==='search'?'favs':'cats');return true}return false};
-window.onAppResume=async()=>{if(auth()&&!me){await loadMe()}else if(!auth()&&me){me=null;follows=[];drawAcct()}if(tab==='favs')loadFavs();$('qual').value=A.get('twQual')||$('qual').value};
-loadMe();
+window.onAppResume=async()=>{if(!auth()&&me){me=null;follows=[]}drawAcct();if(tab==='favs')loadFavs();$('qual').value=A.get('twQual')||$('qual').value};
+drawAcct();
 const t0=A.get('twTab');openTab(t0==='top'||t0==='cats'?t0:'favs');
 }
 </script>

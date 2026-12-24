@@ -148,7 +148,8 @@ class PlayerActivity : Activity() {
             "--live-caching=$cache",
             "--http-reconnect",
             "--avcodec-skiploopfilter=4",
-            "--avcodec-threads=0",
+            // 3 cœurs pour la vidéo, 1 de libre pour l'écran tactile et le menu
+            "--avcodec-threads=3",
             "--avcodec-fast",
             "--avcodec-hurry-up",
             "--no-sub-autodetect-file"
@@ -182,18 +183,28 @@ class PlayerActivity : Activity() {
         playUrl(url)
     }
 
+    /** Les commandes du moteur (changer de flux, arrêter) peuvent prendre plusieurs secondes :
+     *  elles passent par un fil à part pour que l'écran ne se fige jamais. */
+    private val vlcThread = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     private fun playUrl(u: String) {
         val vlc = libVlc ?: return
         val mp = player ?: return
         currentUrl = u
         val cache = if (live) 4000 else 2000
-        val media = Media(vlc, Uri.parse(u))
-        media.setHWDecoderEnabled(false, false)
-        media.addOption(":network-caching=$cache")
-        media.addOption(":http-reconnect")
-        mp.media = media
-        media.release()
-        mp.play()
+        vlcThread.execute {
+            try {
+                if (mp.isReleased) return@execute
+                mp.stop()
+                val media = Media(vlc, Uri.parse(u))
+                media.setHWDecoderEnabled(false, false)
+                media.addOption(":network-caching=$cache")
+                media.addOption(":http-reconnect")
+                mp.media = media
+                media.release()
+                mp.play()
+            } catch (_: Exception) { }
+        }
     }
 
     private fun updateQualityLabel() {
@@ -217,7 +228,6 @@ class PlayerActivity : Activity() {
                 retries = 0
                 info.visibility = View.VISIBLE
                 info.text = "$titleText\nPassage en ${qualities[which].first}…"
-                player?.stop()
                 playUrl(qualities[which].second)
             }
             .show()
@@ -251,15 +261,17 @@ class PlayerActivity : Activity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         side?.destroy()
-        player?.let {
-            it.setEventListener(null)
-            it.stop()
-            it.detachViews()
-            it.release()
-        }
-        libVlc?.release()
+        val mp = player
+        val vlc = libVlc
         player = null
         libVlc = null
+        mp?.setEventListener(null)
+        mp?.detachViews()
+        // Arrêt et libération hors de l'écran principal (peut être lent sur un flux en direct)
+        vlcThread.execute {
+            try { mp?.stop(); mp?.release(); vlc?.release() } catch (_: Exception) { }
+        }
+        vlcThread.shutdown()
         super.onDestroy()
     }
 }

@@ -105,6 +105,8 @@ class OverlayService : AccessibilityService() {
             addEdge()
             addRightEdge()
             refreshBubble()
+            // Prépare le menu en avance (le créer pendant une vidéo figeait l'écran)
+            handler.postDelayed({ preparePanel() }, 4000)
             registerReceiver(screenRx, IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON)
             })
@@ -357,15 +359,18 @@ class OverlayService : AccessibilityService() {
     // ---------- Panneau de réglages ----------
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+    private fun preparePanel(): WebView = panelWeb ?: WebView(this).also {
+        Ui.setupWebView(it)
+        it.setBackgroundColor(Color.TRANSPARENT)
+        it.addJavascriptInterface(PanelBridge(), "P")
+        it.loadUrl("file:///android_asset/panel/index.html")
+        it.onPause()
+        panelWeb = it
+    }
+
     private fun togglePanel() {
         if (panel != null) { closePanel(); return }
-        val web = panelWeb ?: WebView(this).also {
-            Ui.setupWebView(it)
-            it.setBackgroundColor(Color.TRANSPARENT)
-            it.addJavascriptInterface(PanelBridge(), "P")
-            it.loadUrl("file:///android_asset/panel/index.html")
-            panelWeb = it
-        }
+        val web = preparePanel()
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,

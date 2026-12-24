@@ -44,7 +44,7 @@ object Http {
             val code = c.responseCode
             val stream = if (code in 200..299) c.inputStream else c.errorStream
             val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } } ?: ""
-            if (code !in 200..299) throw RuntimeException("HTTP $code")
+            if (code !in 200..299) throw RuntimeException("HTTP $code " + text.take(300))
             return text
         } finally {
             c.disconnect()

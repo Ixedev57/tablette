@@ -171,8 +171,17 @@ class Bridge(private val act: Activity, private val web: WebView) {
         act.startActivity(Intent(act, TwitchLoginActivity::class.java))
     }
 
+    /** Récupère le jeton d'intégrité de Twitch, puis rappelle callback("OK") ou callback("ERR:…"). */
+    @JavascriptInterface fun twitchIntegrity(callback: String) {
+        act.runOnUiThread {
+            TwitchWeb.fetchIntegrity(act) { r ->
+                web.evaluateJavascript("$callback(${JSONObject.quote(r)})", null)
+            }
+        }
+    }
+
     @JavascriptInterface fun twitchLogout() {
-        prefs.edit().remove("twAuth").remove("twUser").apply()
+        prefs.edit().remove("twAuth").remove("twUser").remove("twInt").apply()
         act.runOnUiThread {
             android.webkit.CookieManager.getInstance().removeAllCookies(null)
             android.webkit.CookieManager.getInstance().flush()
