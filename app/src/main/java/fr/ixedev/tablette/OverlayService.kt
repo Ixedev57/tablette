@@ -99,7 +99,7 @@ class OverlayService : AccessibilityService() {
     private val screenRx = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_SCREEN_OFF -> screenOffAt = SystemClock.elapsedRealtime()
+                Intent.ACTION_SCREEN_OFF -> { screenOffAt = SystemClock.elapsedRealtime(); hideBlack() }
                 Intent.ACTION_SCREEN_ON -> {
                     // Écran éteint depuis plus d'une heure : on redemande jour ou nuit
                     if (screenOffAt > 0 && SystemClock.elapsedRealtime() - screenOffAt >= 60 * 60_000L) showDayNight()
@@ -583,6 +583,68 @@ class OverlayService : AccessibilityService() {
         if (v.isAttachedToWindow) wm.updateViewLayout(v, lp)
     }
 
+    // ---------- Écran noir, son actif ----------
+
+    private var black: View? = null
+    private var savedBri = -1
+    private var savedBriMode = -1
+
+    /** Écran entièrement noir et rétroéclairage au minimum ; le son continue. Deux touchers pour rallumer. */
+    @SuppressLint("ClickableViewAccessibility")
+    fun showBlack() {
+        if (black != null) return
+        val v = android.widget.FrameLayout(this)
+        v.setBackgroundColor(Color.BLACK)
+        val hint = TextView(this).apply {
+            text = "Touche encore pour rallumer l'écran"
+            textSize = 16f
+            setTextColor(Color.rgb(70, 70, 70))
+            alpha = 0f
+        }
+        v.addView(hint, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        var armed = false
+        val disarm = Runnable { armed = false; hint.alpha = 0f }
+        v.setOnTouchListener { _, e ->
+            if (e.action == MotionEvent.ACTION_DOWN) {
+                if (armed) hideBlack()
+                else { armed = true; hint.alpha = 1f; handler.removeCallbacks(disarm); handler.postDelayed(disarm, 3000) }
+            }
+            true
+        }
+        val m = resources.displayMetrics
+        val big = max(m.widthPixels, m.heightPixels) * 2
+        val lp = WindowManager.LayoutParams(
+            big, big, overlayType,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+            PixelFormat.OPAQUE
+        )
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.screenBrightness = 0.01f  // rétroéclairage au plus bas pendant l'écran noir
+        try { wm.addView(v, lp); black = v } catch (_: Exception) { return }
+        if (Settings.System.canWrite(this)) {
+            try {
+                savedBriMode = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE)
+                savedBri = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+                Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+                Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 1)
+            } catch (_: Exception) { }
+        }
+    }
+
+    fun hideBlack() {
+        val v = black ?: return
+        try { wm.removeView(v) } catch (_: Exception) { }
+        black = null
+        if (savedBri >= 0 && Settings.System.canWrite(this)) {
+            try {
+                Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, savedBri)
+                if (savedBriMode >= 0) Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, savedBriMode)
+            } catch (_: Exception) { }
+        }
+        savedBri = -1; savedBriMode = -1
+    }
+
     // ---------- Jour / nuit ----------
 
     /** Applique le mode : jour = luminosité à fond ; nuit = écran sombre et un peu chaud. */
@@ -669,6 +731,7 @@ class OverlayService : AccessibilityService() {
     private fun onTimerEnd() {
         timerEnd = 0
         closePanel()
+        hideBlack()
         // 1. Pause de la vidéo ou de la musique en cours
         val t = SystemClock.uptimeMillis()
         audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
@@ -751,6 +814,8 @@ class OverlayService : AccessibilityService() {
             closePanel()
             Apps.goHome(this@OverlayService)
         }.let { }
+
+        @JavascriptInterface fun black() = handler.post { closePanel(); showBlack() }.let { }
 
         @JavascriptInterface fun mode(): String = prefs.getString("mode", "") ?: ""
         @JavascriptInterface fun setMode(night: Boolean) = handler.post { applyMode(night) }.let { }
@@ -837,6 +902,7 @@ class OverlayService : AccessibilityService() {
         try { unregisterReceiver(noisyRx) } catch (_: Exception) { }
         closePanel()
         closeDayNight()
+        hideBlack()
         panelWeb?.destroy()
         panelWeb = null
         listOf(bubble, filter, edge, rightEdge, blockTop, blockBottom, watchBtn).forEach { v -> v?.let { try { wm.removeView(it) } catch (_: Exception) { } } }

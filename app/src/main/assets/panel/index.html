@@ -62,6 +62,7 @@ h3{margin:16px 0 8px;font:600 14px Inter,system-ui,sans-serif;color:var(--mute)}
     <button id="bkill">Fermer les applis<small>En arrière-plan</small></button>
     <button id="bupd">Mises à jour<small>Vérifier maintenant</small></button>
     <button id="bset">Paramètres<small>De la tablette</small></button>
+    <button id="bblack">Écran noir<small>Le son continue</small></button>
   </div>
   <h3>Écran et son</h3>
   <div class="mode"><button id="bday">☀ Mode jour</button><button id="bnight">☾ Mode nuit</button></div>
@@ -78,7 +79,7 @@ h3{margin:16px 0 8px;font:600 14px Inter,system-ui,sans-serif;color:var(--mute)}
 </section>
 <script>
 {
-const P = window.P || {get:()=>'',set(){},openOnHome(){},mode:()=>'',setMode(){},state:()=>JSON.stringify({bri:80,warm:0,dim:0,vol:60,timerEnd:0}),close(){},home(){},androidMode(){},wifi(){},bluetooth(){},rotate(){},setLockEdges(){},killBackground(){},checkUpdates(){},settings(){},setBri(){},setWarm(){},setDim(){},setVol(){},timer(){}};
+const P = window.P || {black(){},get:()=>'',set(){},openOnHome(){},mode:()=>'',setMode(){},state:()=>JSON.stringify({bri:80,warm:0,dim:0,vol:60,timerEnd:0}),close(){},home(){},androidMode(){},wifi(){},bluetooth(){},rotate(){},setLockEdges(){},killBackground(){},checkUpdates(){},settings(){},setBri(){},setWarm(){},setDim(){},setVol(){},timer(){}};
 const $=i=>document.getElementById(i);
 let st={};try{st=JSON.parse(P.state())}catch(e){}
 
@@ -96,6 +97,7 @@ $('bandroid').addEventListener('click',()=>P.androidMode());
 $('bkill').addEventListener('click',()=>{const n=P.killBackground();$('bkill').querySelector('small').textContent=(n>0?n+' appli'+(n>1?'s':'')+' fermée'+(n>1?'s':''):'Rien à fermer')});
 $('bupd').addEventListener('click',()=>P.checkUpdates());
 $('bset').addEventListener('click',()=>P.settings());
+$('bblack').addEventListener('click',()=>P.black());
 function drawBt(){$('bbt2').classList.toggle('on',P.get('btMute')!=='0')}
 $('bbt2').addEventListener('click',()=>{P.set('btMute',P.get('btMute')==='0'?'1':'0');drawBt()});
 drawBt();
