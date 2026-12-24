@@ -60,7 +60,7 @@ window.Scores = (function () {
 
   async function load(leagueId, date, allDays) {
     const l = byId[leagueId];
-    const url = `https://site.api.espn.com/apis/site/v2/sports/${l.sport}/${l.id}/scoreboard` + (date ? `?dates=${date}` : '');
+    const url = `https://site.api.espn.com/apis/site/v2/sports/${l.sport}/${l.id}/scoreboard?limit=500` + (date ? `&dates=${date}` : '');
     const j = JSON.parse(await get(url));
     const out = [];
     for (const ev of (j.events || [])) {
@@ -105,23 +105,40 @@ window.Scores = (function () {
     }).filter(t => t.id).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   }
 
-  // Matchs (direct, à venir sur 5 jours, terminés aujourd'hui) des équipes et joueurs suivis
+  // Matchs des équipes et joueurs suivis : en direct, à venir sur 5 jours, terminés aujourd'hui.
+  // Si une équipe n'a rien dans les 5 jours (trêve…), on montre quand même son prochain match (jusqu'à 45 jours).
+  // Foot : une équipe choisie dans son championnat est aussi suivie en Ligue des champions et Ligue Europa.
   async function forMyTeams() {
     const mine = myTeams();
     if (!mine.length) return [];
-    const now = new Date(), end = new Date(Date.now() + 5 * 86400e3);
-    const range = dayKey(now) + '-' + dayKey(end);
-    const leagues = [...new Set(mine.map(t => t.league))];
-    const res = await Promise.all(leagues.map(id =>
-      load(id, byId[id] && byId[id].sport === 'tennis' ? '' : range, true).catch(() => [])));
-    const want = new Set(mine.map(t => t.league + ':' + t.id));
-    const today = dayKey(now);
-    const out = res.flat().filter(m => (want.has(m.league + ':' + m.hid) || want.has(m.league + ':' + m.aid)) &&
-      (m.state !== 'post' || dayKey(m.date) === today));
+    const now = new Date();
+    const range = dayKey(now) + '-' + dayKey(Date.now() + 45 * 86400e3);
+    const key = (sport, id) => sport + ':' + id;
+    const want = new Set(mine.map(t => key((byId[t.league] || {}).sport, t.id)));
+    const leagues = new Set(mine.map(t => t.league).filter(id => byId[id]));
+    if (mine.some(t => (byId[t.league] || {}).sport === 'soccer')) { leagues.add('uefa.champions'); leagues.add('uefa.europa'); }
+    let fails = 0;
+    const res = await Promise.all([...leagues].map(id =>
+      load(id, byId[id].sport === 'tennis' ? '' : range, true).catch(() => { fails++; return []; })));
+    if (fails && fails === leagues.size) throw new Error('scores indisponibles');
+    const today = dayKey(now), limit = Date.now() + 5 * 86400e3;
+    const all = res.flat().filter(m => want.has(key(m.sport, m.hid)) || want.has(key(m.sport, m.aid)));
     const seen = new Set();
+    const uniq = all.filter(m => !seen.has(m.id) && seen.add(m.id))
+      .sort((a, b) => new Date(a.date) - new Date(b.date));
+    const out = uniq.filter(m => m.state === 'in' || (m.state === 'post' && dayKey(m.date) === today) ||
+      (m.state === 'pre' && new Date(m.date).getTime() <= limit));
+    // Prochain match des équipes sans rien dans les 5 jours
+    const covered = new Set();
+    out.forEach(m => { covered.add(key(m.sport, m.hid)); covered.add(key(m.sport, m.aid)); });
+    for (const t of mine) {
+      const k = key((byId[t.league] || {}).sport, t.id);
+      if (covered.has(k)) continue;
+      const next = uniq.find(m => m.state === 'pre' && (key(m.sport, m.hid) === k || key(m.sport, m.aid) === k));
+      if (next && !out.includes(next)) { out.push(next); covered.add(k); }
+    }
     const order = {in: 0, pre: 1, post: 2};
-    return out.filter(m => !seen.has(m.id) && seen.add(m.id))
-      .sort((a, b) => (order[a.state] - order[b.state]) || (new Date(a.date) - new Date(b.date)));
+    return out.sort((a, b) => (order[a.state] - order[b.state]) || (new Date(a.date) - new Date(b.date)));
   }
 
   // « 21:00 », « Demain 21:00 », « ven. 20:45 »

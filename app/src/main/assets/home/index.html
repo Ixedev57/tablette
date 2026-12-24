@@ -224,7 +224,7 @@ async function loadSport(){
  const mine=Scores.myTeams();
  if(!mine.length){$('games').innerHTML='<div id="snote">Touche « Mes équipes » pour choisir les équipes et les joueurs à suivre : leurs matchs s\'afficheront ici, en direct.</div>';return}
  let ms;try{ms=await Scores.forMyTeams()}catch(e){$('games').innerHTML='<div id="snote">Scores indisponibles pour le moment.</div>';return}
- if(!ms.length){$('games').innerHTML='<div id="snote">Pas de match dans les 5 prochains jours pour tes équipes.</div>';return}
+ if(!ms.length){$('games').innerHTML='<div id="snote">Aucun match prévu pour tes équipes dans les 45 prochains jours.</div>';return}
  const ids=new Set(mine.map(t=>t.league+':'+t.id));
  $('games').innerHTML=ms.slice(0,12).map(m=>{
   const meH=ids.has(m.league+':'+m.hid),meA=ids.has(m.league+':'+m.aid),pre=m.state==='pre';
