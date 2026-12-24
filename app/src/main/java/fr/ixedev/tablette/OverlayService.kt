@@ -721,6 +721,16 @@ class OverlayService : AccessibilityService() {
             Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, (v.coerceIn(1, 100) * 255 / 100))
         }.let { }
 
+        @JavascriptInterface fun get(k: String): String = prefs.getString(k, "") ?: ""
+        @JavascriptInterface fun set(k: String, v: String) { prefs.edit().putString(k, v).apply() }
+
+        /** Ouvre une fenêtre de l'accueil (fond d'écran, mode système). */
+        @JavascriptInterface fun openOnHome(what: String) = handler.post {
+            prefs.edit().putString("pendingOpen", what).apply()
+            closePanel()
+            Apps.goHome(this@OverlayService)
+        }.let { }
+
         @JavascriptInterface fun mode(): String = prefs.getString("mode", "") ?: ""
         @JavascriptInterface fun setMode(night: Boolean) = handler.post { applyMode(night) }.let { }
 

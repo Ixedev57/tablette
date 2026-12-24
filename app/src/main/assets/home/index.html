@@ -146,8 +146,7 @@ body{background:var(--wall);background-size:cover;background-position:center;col
 #toast.on{opacity:1}
 @media(orientation:portrait){body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);overflow:auto}#sport{max-height:34vh}#tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.t.big{grid-column:span 2}.t.wide{grid-column:span 2}}
 </style>
-<button id="bsys">Mode système</button>
-<button id="bwall">Fond d'écran</button>
+
 <div id="walls"></div>
 <div id="guide"><div class="box">
   <h2>Couper Launcher3 (une seule fois)</h2>
@@ -180,7 +179,7 @@ function say(m){toast.textContent=m;toast.classList.add('on');clearTimeout(tm);t
 const WALLS=['linear-gradient(135deg,#1e3c72 0%,#2a5298 40%,#6a3093 100%)','linear-gradient(135deg,#0f2027,#203a43 50%,#2c5364)','linear-gradient(135deg,#42275a,#734b6d)','linear-gradient(135deg,#134e5e,#71b280)','linear-gradient(135deg,#232526,#414345)','linear-gradient(135deg,#c94b4b,#4b134f)','linear-gradient(135deg,#ff7e5f,#6a3093)','linear-gradient(135deg,#000428,#004e92)'];
 function setWall(i){document.documentElement.style.setProperty('--wall',WALLS[i]||WALLS[0]);A.set('wall',String(i));$('walls').innerHTML=WALLS.map((w,k)=>`<button data-w="${k}" class="${k==i?'on':''}" style="background:${w}" aria-label="Fond ${k+1}"></button>`).join('')}
 setWall(+(A.get('wall')||0));
-$('bwall').addEventListener('click',()=>$('walls').classList.toggle('on'));
+
 $('walls').addEventListener('click',e=>{const b=e.target.closest('button');if(b){setWall(+b.dataset.w);$('walls').classList.remove('on')}});
 
 // ----- Tuiles -----
@@ -326,7 +325,7 @@ window.onSys=r=>{
  else m='Ça n\'a pas marché :<br><small>'+esc(r.replace(/^ERR:/,'').slice(0,300))+'</small>';
  drawSys(m);
 };
-$('bsys').addEventListener('click',sysOpen);
+
 $('banrc').addEventListener('click',()=>A.copyAnr());
 $('banrx').addEventListener('click',()=>{A.clearAnr();checkFix()});
 $('bsys2').addEventListener('click',sysOpen);
@@ -365,9 +364,10 @@ const ck=$('clock'),dt=$('date');
 function tick(){const d=new Date();ck.textContent=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});dt.textContent=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}
 let tickIv=null;tick();tickIv=setInterval(tick,5000);
 
-markInstalled();checkPerm();checkUpd();startSport();
+markInstalled();checkPerm();checkUpd();startSport();pendingOpen();
 window.onAppPause=()=>{clearInterval(sportIv);sportIv=null;clearInterval(tickIv);tickIv=null};
-window.onAppResume=()=>{clearInterval(tickIv);tick();tickIv=setInterval(tick,5000);markInstalled();checkPerm();checkUpd(A.consumeForceCheck&&A.consumeForceCheck());startSport()};
+function pendingOpen(){const w=A.get('pendingOpen');if(!w)return;A.set('pendingOpen','');if(w==='walls')$('walls').classList.add('on');else if(w==='sys')sysOpen()}
+window.onAppResume=()=>{pendingOpen();clearInterval(tickIv);tick();tickIv=setInterval(tick,5000);markInstalled();checkPerm();checkUpd(A.consumeForceCheck&&A.consumeForceCheck());startSport()};
 }
 </script>
 
