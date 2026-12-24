@@ -142,8 +142,13 @@ class PlayerActivity : Activity() {
         videoBox.setOnTouchListener { _, ev -> gd.onTouchEvent(ev) }
         setContentView(root)
 
+        // L'écran (toucher, menu) passe avant la vidéo
+        try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY) } catch (_: Exception) { }
+        baseThreads.addAll(threadIds())
+
         val cache = if (live) 4000 else 2000
         val vlc = LibVLC(this, arrayListOf(
+            "--no-audio-time-stretch",
             "--network-caching=$cache",
             "--live-caching=$cache",
             "--http-reconnect",
@@ -160,7 +165,10 @@ class PlayerActivity : Activity() {
         mp.attachViews(video, null, false, false)
         mp.setEventListener { ev ->
             when (ev.type) {
-                MediaPlayer.Event.Playing -> runOnUiThread { retries = 0; showInfo(title) }
+                MediaPlayer.Event.Playing -> runOnUiThread {
+                    retries = 0; showInfo(title)
+                    calmVideo(); handler.postDelayed({ calmVideo() }, 3000)
+                }
                 MediaPlayer.Event.EncounteredError, MediaPlayer.Event.EndReached -> runOnUiThread {
                     // Un direct qui coupe : on relance tout seul (3 essais)
                     if (live && retries < 3) {
@@ -205,6 +213,24 @@ class PlayerActivity : Activity() {
                 mp.play()
             } catch (_: Exception) { }
         }
+    }
+
+    private val baseThreads = HashSet<Int>()
+
+    private fun threadIds(): List<Int> =
+        java.io.File("/proc/self/task").list()?.mapNotNull { it.toIntOrNull() } ?: emptyList()
+
+    /** Les fils de décodage vidéo passent en priorité plus basse : ils prennent toujours le processeur libre,
+     *  mais l'écran tactile et le menu sont servis d'abord (plus de « Tablette ne répond pas »). */
+    private fun calmVideo() {
+        Thread {
+            for (t in threadIds()) {
+                if (t in baseThreads) continue
+                val name = try { java.io.File("/proc/self/task/$t/comm").readText().trim() } catch (_: Exception) { "" }
+                if (name.startsWith("RenderThread") || name.startsWith("Chrome") || name.startsWith("binder") || name.startsWith("hwui")) continue
+                try { android.os.Process.setThreadPriority(t, 6) } catch (_: Exception) { }
+            }
+        }.start()
     }
 
     private fun updateQualityLabel() {

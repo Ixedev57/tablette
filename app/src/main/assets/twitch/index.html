@@ -110,7 +110,7 @@ const USER='login displayName profileImageURL(width:70) '+STREAM;
 // ----- Réglages -----
 let favs=[];try{favs=JSON.parse(A.get('twFavs')||'[]')}catch(e){}
 const saveFavs=()=>A.set('twFavs',JSON.stringify(favs));
-$('qual').value=A.get('twQual')||'720';
+$('qual').value=A.get('twQual')||'480';
 $('qual').addEventListener('change',()=>A.set('twQual',$('qual').value));
 
 // ----- Compte Twitch -----
@@ -250,14 +250,17 @@ function variants(text){
   const res=/RESOLUTION=(\d+)x(\d+)/.exec(lines[i]),fr=/FRAME-RATE=([\d.]+)/.exec(lines[i]);
   const url=lines[i+1];if(!url||url.startsWith('#')||!res)continue;
   const h=+res[2],fps=fr?Math.round(+fr[1]):30;
-  v.push({h,fps,url,label:h+'p'+(fps>31?fps:'')});
+  v.push({h,fps,url,label:h+'p'+(fps>31?fps+' (lourd)':'')});
  }
  return v.sort((a,b)=>(b.h-a.h)||(b.fps-a.fps));
 }
 // Meilleure qualité ≤ celle choisie, en préférant 30 i/s (60 i/s est trop lourd pour ce processeur)
+// Toujours du 30 i/s si possible (le 60 i/s fait saturer ce processeur), même si c'est une qualité en dessous
 function pick(vs,maxH){
+ const ok=(v,i)=>v.h<=maxH;
  let best=-1;
- vs.forEach((v,i)=>{if(v.h<=maxH&&(best<0||v.h>vs[best].h||(v.h===vs[best].h&&v.fps<vs[best].fps)))best=i});
+ vs.forEach((v,i)=>{if(ok(v)&&v.fps<=31&&(best<0||v.h>vs[best].h))best=i});
+ if(best<0)vs.forEach((v,i)=>{if(ok(v)&&(best<0||v.fps<vs[best].fps||(v.fps===vs[best].fps&&v.h>vs[best].h)))best=i});
  return best<0?vs.length-1:best;
 }
 
