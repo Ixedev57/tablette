@@ -104,6 +104,7 @@ class OverlayService : AccessibilityService() {
             addFilter()
             addEdge()
             addRightEdge()
+            addWatchButton()
             refreshBubble()
             // Prépare le menu en avance (le créer pendant une vidéo figeait l'écran)
             handler.postDelayed({ preparePanel() }, 4000)
@@ -125,6 +126,9 @@ class OverlayService : AccessibilityService() {
 
     private var onHome = true
     private var onOurs = true
+    private var watching = false
+    private var watchPkgs: Set<String> = emptySet()
+    private var watchBtn: View? = null
     private var androidMode = false
     private var revealed = false
     private val hideAgain = Runnable { revealed = false; refreshBubble() }
@@ -149,9 +153,12 @@ class OverlayService : AccessibilityService() {
             if (!cls.startsWith(packageName)) return
             onHome = cls.endsWith(".MainActivity")
             onOurs = true
+            watching = cls.endsWith(".PlayerActivity")
         } else {
             onHome = false
             onOurs = false
+            if (watchPkgs.isEmpty()) loadWatchPkgs()
+            watching = pkg in watchPkgs
         }
         if (onHome) { revealed = false; androidMode = false }
         refreshBubble()
@@ -160,6 +167,7 @@ class OverlayService : AccessibilityService() {
     /** Bouton rond : visible sur l'accueil ; dans une appli, seulement après un appui de 2 s sur le bord gauche. */
     private fun refreshBubble() {
         // Dans nos écrans, le glisser marche partout : pas besoin des zones de bord
+        watchBtn?.visibility = if (watching && panel == null && !androidMode) View.VISIBLE else View.GONE
         rightEdge?.visibility = if (panel != null || (onOurs && !androidMode)) View.GONE else View.VISIBLE
         edge?.visibility = if (onOurs || androidMode) View.GONE else View.VISIBLE
         removeBlockers()
@@ -300,6 +308,63 @@ class OverlayService : AccessibilityService() {
     }
 
     private val EDGE_W get() = dp(84)
+
+    // ---------- Petit bouton discret pendant une vidéo (YouTube, Free TV, Twitch, IPTV) ----------
+
+    private fun loadWatchPkgs() {
+        watchPkgs = (listOf("com.google.android.youtube", "tv.twitch.android.app", "fr.freebox.freetv", "fr.free.freetv") +
+            listOfNotNull(Apps.find(this, "youtube"), Apps.find(this, "twitch"), Apps.find(this, "freetv"))).toSet()
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun addWatchButton() {
+        val size = dp(46)
+        val v = TextView(this).apply {
+            text = "☰"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(150, 20, 24, 40)) }
+            alpha = 0.22f
+            visibility = View.GONE
+        }
+        val m = resources.displayMetrics
+        val lp = WindowManager.LayoutParams(
+            size, size, overlayType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.gravity = Gravity.TOP or Gravity.START
+        // Position mémorisée (par défaut : en bas à droite)
+        lp.x = prefs.getInt("wbX", -1).takeIf { it >= 0 } ?: (m.widthPixels - size - dp(18))
+        lp.y = prefs.getInt("wbY", -1).takeIf { it >= 0 } ?: (m.heightPixels - size - dp(18))
+        var x0 = 0f; var y0 = 0f; var lx = 0; var ly = 0; var moved = false
+        v.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; lx = lp.x; ly = lp.y; moved = false; v.alpha = 0.6f }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - x0; val dy = e.rawY - y0
+                    if (moved || abs(dx) > dp(10) || abs(dy) > dp(10)) {
+                        moved = true
+                        val mm = resources.displayMetrics
+                        lp.x = (lx + dx).roundToInt().coerceIn(0, mm.widthPixels - size)
+                        lp.y = (ly + dy).roundToInt().coerceIn(0, mm.heightPixels - size)
+                        try { wm.updateViewLayout(v, lp) } catch (_: Exception) { }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.alpha = 0.22f
+                    if (moved) prefs.edit().putInt("wbX", lp.x).putInt("wbY", lp.y).apply()
+                    else if (e.action == MotionEvent.ACTION_UP && panel == null) togglePanel()
+                }
+            }
+            true
+        }
+        wm.addView(v, lp)
+        watchBtn = v
+        watchLp = lp
+    }
+    private var watchLp: WindowManager.LayoutParams? = null
 
     /** Trajet du doigt dans une zone de bord. */
     private class Trace {
@@ -713,6 +778,12 @@ class OverlayService : AccessibilityService() {
     /** Après une rotation, le bouton rond reste dans l'écran. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        // Le petit bouton reste dans l'écran après une rotation
+        watchBtn?.let { w -> watchLp?.let { l ->
+            val mm = resources.displayMetrics
+            l.x = l.x.coerceIn(0, mm.widthPixels - dp(46)); l.y = l.y.coerceIn(0, mm.heightPixels - dp(46))
+            try { wm.updateViewLayout(w, l) } catch (_: Exception) { }
+        } }
         val b = bubble ?: return
         val lp = bubbleLp ?: return
         val m = resources.displayMetrics
@@ -728,11 +799,12 @@ class OverlayService : AccessibilityService() {
         closeDayNight()
         panelWeb?.destroy()
         panelWeb = null
-        listOf(bubble, filter, edge, rightEdge, blockTop, blockBottom).forEach { v -> v?.let { try { wm.removeView(it) } catch (_: Exception) { } } }
+        listOf(bubble, filter, edge, rightEdge, blockTop, blockBottom, watchBtn).forEach { v -> v?.let { try { wm.removeView(it) } catch (_: Exception) { } } }
         bubble = null
         filter = null
         edge = null
         rightEdge = null
+        watchBtn = null
         blockTop = null
         blockBottom = null
         if (instance === this) instance = null
