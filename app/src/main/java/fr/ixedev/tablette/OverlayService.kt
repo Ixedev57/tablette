@@ -76,6 +76,26 @@ class OverlayService : AccessibilityService() {
     private var panelWeb: WebView? = null
     private var dayNight: View? = null
     private var screenOffAt = 0L
+    /** Écouteurs (Bluetooth ou filaires) déconnectés : pause et son coupé, si l'option est activée. */
+    private val noisyRx = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action != android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY) return
+            if (prefs.getString("btMute", "1") == "0") return
+            val t = SystemClock.uptimeMillis()
+            audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+            audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+            muteSpeaker()
+            // Le son repasse sur le haut-parleur juste après : on coupe aussi son volume
+            handler.postDelayed({ muteSpeaker() }, 700)
+            Toast.makeText(this@OverlayService, "Écouteurs déconnectés : son coupé", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun muteSpeaker() {
+        try { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0) } catch (_: Exception) { }
+        try { audio.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0) } catch (_: Exception) { }
+    }
+
     private val screenRx = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
@@ -112,6 +132,7 @@ class OverlayService : AccessibilityService() {
             refreshBubble()
             // Prépare le menu en avance (le créer pendant une vidéo figeait l'écran)
             handler.postDelayed({ preparePanel() }, 4000)
+            registerReceiver(noisyRx, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
             registerReceiver(screenRx, IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON)
             })
@@ -744,6 +765,7 @@ class OverlayService : AccessibilityService() {
 
         @JavascriptInterface fun setVol(v: Int) = handler.post {
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (v > 0) try { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0) } catch (_: Exception) { }
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, (v.coerceIn(0, 100) * max + 50) / 100, 0)
         }.let { }
 
@@ -812,6 +834,7 @@ class OverlayService : AccessibilityService() {
     private fun cleanup() {
         handler.removeCallbacksAndMessages(null)
         try { unregisterReceiver(screenRx) } catch (_: Exception) { }
+        try { unregisterReceiver(noisyRx) } catch (_: Exception) { }
         closePanel()
         closeDayNight()
         panelWeb?.destroy()

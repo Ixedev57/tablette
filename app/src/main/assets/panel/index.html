@@ -14,6 +14,11 @@ html,body{margin:0;height:100%;background:transparent;font:16px/1.5 Inter,system
 .anim#panel{animation:in .22s ease}
 .tg button.drag{transform:scale(1.06);box-shadow:0 8px 24px rgba(0,0,0,.5);outline:2px solid #fff;z-index:2;position:relative}
 .tg.sorting button:not(.drag){opacity:.7}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;font-size:15px}
+.opt button{flex:none;width:54px;height:32px;border-radius:16px;border:0;background:rgba(255,255,255,.2);position:relative}
+.opt button::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
+.opt button.on{background:var(--acc)}
+.opt button.on::after{left:26px}
 #hint{font-size:12px;color:var(--mute);margin:8px 2px 0}
 .minis{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08)}
 .minis button{min-height:34px;padding:0 12px;border-radius:17px;border:1px solid rgba(255,255,255,.12);background:transparent;color:var(--mute);font:500 13px Inter,system-ui,sans-serif}
@@ -64,6 +69,7 @@ h3{margin:16px 0 8px;font:600 14px Inter,system-ui,sans-serif;color:var(--mute)}
   <div class="sl"><label for="rwarm">Chaleur</label><input id="rwarm" type="range" min="0" max="100"><output id="owarm"></output></div>
   <div class="sl"><label for="rdim">Assombrir</label><input id="rdim" type="range" min="0" max="80"><output id="odim"></output></div>
   <div class="sl"><label for="rvol">Volume</label><input id="rvol" type="range" min="0" max="100"><output id="ovol"></output></div>
+  <div class="opt"><span>🎧 Couper le son si les écouteurs se déconnectent</span><button id="bbt2" role="switch"></button></div>
   <h3>Minuteur de mise en veille</h3>
   <div class="chips" id="chips"></div>
   <div id="tleft"></div>
@@ -90,6 +96,9 @@ $('bandroid').addEventListener('click',()=>P.androidMode());
 $('bkill').addEventListener('click',()=>{const n=P.killBackground();$('bkill').querySelector('small').textContent=(n>0?n+' appli'+(n>1?'s':'')+' fermée'+(n>1?'s':''):'Rien à fermer')});
 $('bupd').addEventListener('click',()=>P.checkUpdates());
 $('bset').addEventListener('click',()=>P.settings());
+function drawBt(){$('bbt2').classList.toggle('on',P.get('btMute')!=='0')}
+$('bbt2').addEventListener('click',()=>{P.set('btMute',P.get('btMute')==='0'?'1':'0');drawBt()});
+drawBt();
 $('mwall').addEventListener('click',()=>P.openOnHome('walls'));
 $('msys').addEventListener('click',()=>P.openOnHome('sys'));
 
